@@ -4,7 +4,7 @@ A feature-packed, browser-based chess platform powered by the Stockfish chess en
 
 ## Features
 
-- **NYC-Themed Landing Page**: Modern, responsive welcome page honoring Washington Square Park and Union Square speed chess culture, featuring an interactive historic showcase board (Bobby Fischer 1956 "Game of the Century") and one-click game mode launchers.
+- **Arena-Themed Landing Page**: Modern, responsive welcome page honoring Washington Square Park and Union Square speed chess culture, featuring an interactive historic showcase board (Bobby Fischer 1956 "Game of the Century") and one-click game mode launchers.
 - **Deep Game Review Report**: Post-match analysis powered by Stockfish 17+ (with local client fallback), reporting White vs Black accuracy scores, Centipawn Loss (ACPL), and comprehensive move quality counts.
 - **Interactive Move Quality & Advantage Graph**: High-DPI HTML5 canvas graph plotting positional advantage over time, with color-coded glowing markers highlighting **when you made a Brilliant (!!), Best (★), or Good (👍) move**, interactive hovering tooltips, and a step-through move scrubber.
 - **Real-time Live Move Feedback**: Instant floating toast banners celebrating Best, Brilliant, and Good moves as they are played on the board.
