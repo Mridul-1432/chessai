@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChessBot AI Arena — From Ancient Chaturanga to Deep Learning</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Main Top Navigation Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <a class="brand" href="#landing" id="navBrandLink">
+          <span class="brand-icon">♞</span>
+          <span>Chess<span class="brand-accent">Bot</span></span>
+        </a>
+        <div class="brand-sub">NEURAL AI ARENA · 550 CE — 2026</div>
+      </div>
+
+      <!-- Navigation Links -->
+      <nav class="nav-links">
+        <button class="nav-link active" id="navHomeBtn" data-target="landing">Home</button>
+        <button class="nav-link" id="navArenaBtn" data-target="arena">Play Arena</button>
+        <button class="nav-link" id="navReviewBtn" data-target="review">Game Review 📈</button>
+        <button class="nav-link" id="navHeritageBtn" data-target="heritage">Ancient to AI ⚡</button>
+        <button class="nav-link" id="navNeuralBtn" data-target="neuralTech">Neural Tech 🧠</button>
+      </nav>
+
+      <!-- Topbar Actions -->
+      <div class="top-actions">
+        <button class="auth-top-btn" id="authNavBtn"><span>👤</span> <span id="authNavText">Sign In</span></button>
+        <div class="user-profile-badge hidden" id="userProfileBadge">
+          <span class="user-avatar-pill" id="userAvatarPill">♟</span>
+          <span class="user-name-text" id="userNameText">Player</span>
+          <button class="logout-btn" id="logoutBtn" title="Log out">Logout</button>
+        </div>
+        <button class="play-now-cta" id="topPlayNowBtn">Play Now ♟</button>
+        <div class="stats-pill" id="statsPill" title="Your record vs AI">W: 0 · L: 0 · D: 0</div>
+        <button class="icon-btn active" id="evalToggleBtn" title="Toggle Evaluation Bar">📊</button>
+        <button class="icon-btn" id="soundBtn" title="Toggle sound">🔊</button>
+        <button class="icon-btn" id="themeBtn" title="Toggle theme">☾</button>
+      </div>
+    </header>
+
+    <!-- ========================================================= -->
+    <!-- LANDING VIEW (ORIGIN TO NEURAL AI ARENA)                   -->
+    <!-- ========================================================= -->
+    <div id="landingView" class="landing-view">
+      <!-- Hero Section -->
+      <section class="hero-section">
+        <div class="hero-content">
+          <div class="hero-badge">
+            <span class="badge-dot"></span>
+            <span>⚡ 1,500-YEAR EVOLUTION · FROM CHATURANGA TO STOCKFISH 17+ NNUE</span>
+          </div>
+          <h1 class="hero-title">
+            Master the Timeless Game. <br />
+            <span class="gradient-text">From Ancient Battlefields to Deep Neural AI.</span>
+          </h1>
+          <p class="hero-description">
+            Born in 6th-century Gupta India as <em>Chaturanga</em> to simulate imperial tactical warfare, chess has challenged human intellect for over 1,500 years. Today, it collides with modern deep learning: 768-dimensional tensor networks, Monte Carlo tree exploration, and Stockfish NNUE intelligence evaluating 120M+ positions per second. Step into the arena and test your mind against 15 centuries of strategic evolution.
+          </p>
+
+          <div class="hero-actions">
+            <button class="hero-btn primary-hero-btn" id="heroPlayAiBtn">
+              <span class="hero-btn-icon">⚔️</span>
+              <span>Enter AI Arena</span>
+            </button>
+            <button class="hero-btn secondary-hero-btn" id="heroPlayFriendBtn">
+              <span class="hero-btn-icon">👥</span>
+              <span>Pass & Play Duel</span>
+            </button>
+            <button class="hero-btn outline-hero-btn" id="heroOpenReviewBtn">
+              <span class="hero-btn-icon">🧠</span>
+              <span>Neural Game Review</span>
+            </button>
+          </div>
+
+          <div class="hero-stats-row">
+            <div class="hero-stat-item">
+              <span class="stat-num">550 CE</span>
+              <span class="stat-lbl">Chaturanga Origin</span>
+            </div>
+            <div class="hero-stat-item">
+              <span class="stat-num">3,500+</span>
+              <span class="stat-lbl">Stockfish Max Elo</span>
+            </div>
+            <div class="hero-stat-item">
+              <span class="stat-num">120M+</span>
+              <span class="stat-lbl">Neural Tensors / sec</span>
+            </div>
+            <div class="hero-stat-item">
+              <span class="stat-num">768-dim</span>
+              <span class="stat-lbl">HalfKP Input Tensors</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hero Interactive Board Showcase -->
+        <div class="hero-board-showcase">
+          <div class="showcase-card">
+            <div class="showcase-header">
+              <div class="showcase-tag">1,500-YEAR TACTICAL SPOTLIGHT</div>
+              <div class="showcase-era-tabs" id="showcaseEraTabs">
+                <button class="sc-era-btn active" data-era="chaturanga">🇮🇳 Chaturanga (840 CE)</button>
+                <button class="sc-era-btn" data-era="fischer">🇺🇸 Fischer (1956)</button>
+                <button class="sc-era-btn" data-era="alphazero">🤖 AlphaZero (2017)</button>
+              </div>
+              <div class="showcase-title" id="showcaseOpeningTitle">Dilaram's Mansuba (c. 840 CE)</div>
+              <div class="showcase-sub" id="showcaseOpeningSub">"Sacrifice your two rooks, not me!" · Move 1. Rh8+!</div>
+            </div>
+            <div class="showcase-board-wrapper">
+              <div class="showcase-board" id="heroShowcaseBoard"></div>
+            </div>
+            <div class="showcase-footer">
+              <div class="showcase-controls">
+                <button class="showcase-btn" id="showcasePrevBtn" title="Previous move">◀</button>
+                <button class="showcase-btn showcase-play-btn" id="showcasePlayBtn">▶ Auto Play</button>
+                <button class="showcase-btn" id="showcaseNextBtn" title="Next move">▶</button>
+              </div>
+              <button class="showcase-jump-btn" id="showcaseTryBtn">Launch in Arena ➔</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Origin of Chess & 1,500-Year AI Evolution Section -->
+      <section class="heritage-section" id="heritageSection">
+        <div class="section-badge">GENESIS TO SINGULARITY · 6TH CENTURY TO 2026</div>
+        <h2 class="section-heading">The 1,500-Year Saga: From Ancient India to Neural Networks</h2>
+        <p class="section-lead">
+          Trace the epic transformation of the world's greatest intellectual contest—from the sacred 8×8 Ashtāpada grids of the Gupta Empire to the cutting-edge deep learning tensor matrices of modern Stockfish 17+ NNUE.
+        </p>
+
+        <div class="heritage-grid">
+          <div class="heritage-card">
+            <div class="h-card-badge">c. 550 CE · GUPTA EMPIRE, INDIA</div>
+            <div class="h-card-icon">🇮🇳</div>
+            <h3>Birth of Chaturanga</h3>
+            <p class="h-card-desc">
+              Invented as <em>Chaturanga</em> ("four arms of the military") on the 8×8 <em>Ashtāpada</em> grid to simulate imperial battlefield combat: Infantry (<em>Padati</em>/Pawns), Cavalry (<em>Ashwa</em>/Knights), War Elephants (<em>Gaja</em>/Bishops), and Chariots (<em>Ratha</em>/Rooks) shielding the King (<em>Raja</em>).
+            </p>
+            <div class="h-ai-tag">
+              <span class="ai-tag-icon">⚡</span>
+              <span><strong>AI Action Space:</strong> Established the eternal 64-square discrete action space that modern deep learning models encode into tensor feature matrices.</span>
+            </div>
+          </div>
+
+          <div class="heritage-card">
+            <div class="h-card-badge">c. 700–1400 CE · SILK ROAD & ISLAMIC GOLDEN AGE</div>
+            <div class="h-card-icon">🕌</div>
+            <h3>Shatranj & Tactical Mansubat</h3>
+            <p class="h-card-desc">
+              Adopted in Persia as <em>Chatrang</em> and flourishing across the Islamic Golden Age as <em>Shatranj</em>. Scholars at Baghdad's House of Wisdom recorded the earliest tactical puzzle manuscripts (<em>mansubat</em>) and opening pawn setups (<em>ta'biya</em>).
+            </p>
+            <div class="h-ai-tag">
+              <span class="ai-tag-icon">📜</span>
+              <span><strong>Early Algorithmic Heuristics:</strong> The historical dawn of opening books, endgame study formulas, and deterministic tactical calculation trees.</span>
+            </div>
+          </div>
+
+          <div class="heritage-card">
+            <div class="h-card-badge">1997 · BRUTE-FORCE SILICON</div>
+            <div class="h-card-icon">💻</div>
+            <h3>Deep Blue & Minimax Alpha-Beta</h3>
+            <p class="h-card-desc">
+              IBM's Deep Blue challenged world champion Garry Kasparov with 480 custom chess coprocessors, computing 200,000,000 positions per second via classical Alpha-Beta minimax tree pruning.
+            </p>
+            <div class="h-ai-tag">
+              <span class="ai-tag-icon">⚙️</span>
+              <span><strong>Search Depth Revolution:</strong> Proved that massive tree exploration and hand-crafted evaluation polynomials could triumph over human Grandmasters.</span>
+            </div>
+          </div>
+
+          <div class="heritage-card">
+            <div class="h-card-badge">2020s–2026 · NEURAL SUPER-INTELLIGENCE</div>
+            <div class="h-card-icon">🧠</div>
+            <h3>Stockfish 17+ NNUE & Deep Intuition</h3>
+            <p class="h-card-desc">
+              Modern AI fuses search depth with neural intuition. Efficiently Updatable Neural Networks (NNUE) train over billions of self-play games, utilizing 1024-node hidden layers with Clipped ReLU to perceive dynamic piece coordination in microseconds.
+            </p>
+            <div class="h-ai-tag">
+              <span class="ai-tag-icon">🔮</span>
+              <span><strong>Deep Tensor Embeddings:</strong> Silicon intuition processing 120M+ neural tensor updates/sec with continuous sigmoid win-probability predictions.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Deep Neural Architecture & AI Matrix Section -->
+      <section class="neural-tech-section" id="neuralTechSection">
+        <div class="section-badge">DEEP LEARNING PIPELINE · HOW THE AI THINKS</div>
+        <h2 class="section-heading">Inside the Stockfish 17+ NNUE Neural Network</h2>
+        <p class="section-lead">
+          Stockfish is no longer a simple brute-force calculator. It utilizes an Efficiently Updatable Neural Network (NNUE) with multi-layered tensor embeddings trained on billions of positions to evaluate dynamic piece harmony in microseconds.
+        </p>
+
+        <!-- Visual Neural Pipeline Flow -->
+        <div class="neural-pipeline-grid">
+          <div class="pipeline-step">
+            <div class="step-num">LAYER 01</div>
+            <div class="step-icon">🔲</div>
+            <h4>HalfKP Sparse Tensors</h4>
+            <div class="tensor-dim">Input: 768 Dimensions</div>
+            <p>Maps every King-Piece coordinate pair into an active sparse binary tensor feature vector, capturing relative king safety instantly.</p>
+          </div>
+
+          <div class="pipeline-arrow">➔</div>
+
+          <div class="pipeline-step">
+            <div class="step-num">LAYER 02</div>
+            <div class="step-icon">⚡</div>
+            <h4>Feature Transformer</h4>
+            <div class="tensor-dim">1024 Hidden Neurons</div>
+            <p>Accumulator registers with Clipped ReLU activation (CReLU) computing microsecond incremental weight updates on CPU registers.</p>
+          </div>
+
+          <div class="pipeline-arrow">➔</div>
+
+          <div class="pipeline-step">
+            <div class="step-num">LAYER 03</div>
+            <div class="step-icon">🕸️</div>
+            <h4>Dense Neural Layers</h4>
+            <div class="tensor-dim">15 → 32 Multilayer Perceptron</div>
+            <p>Calculates non-linear tactical interactions, pawn storm dynamics, bishop diagonal binds, and endgame conversion tables.</p>
+          </div>
+
+          <div class="pipeline-arrow">➔</div>
+
+          <div class="pipeline-step highlight-step">
+            <div class="step-num">LAYER 04</div>
+            <div class="step-icon">🎯</div>
+            <h4>Win Probability Sigmoid</h4>
+            <div class="tensor-dim">W = 1 / (1 + 10^(-cp/400))</div>
+            <p>Transforms raw centipawns into calibrated win percentage and candidate move probability distributions (Softmax).</p>
+          </div>
+        </div>
+
+        <!-- Live AI Telemetry & Radar Sandbox -->
+        <div class="neural-telemetry-panel">
+          <div class="telemetry-header">
+            <div class="telemetry-title">
+              <span class="live-pulse"></span>
+              <strong>STOCKFISH 17+ LIVE NEURAL RADAR</strong>
+            </div>
+            <button class="telemetry-sim-btn" id="simInferenceBtn">⚡ Simulate Neural Inference</button>
+          </div>
+
+          <div class="telemetry-grid">
+            <div class="telemetry-metric">
+              <span class="t-label">CURRENT EVALUATION</span>
+              <div class="t-value eval-positive" id="telemetryEval">+0.42</div>
+              <small>White Slight Positional Edge</small>
+            </div>
+
+            <div class="telemetry-metric">
+              <span class="t-label">WIN PROBABILITY SIGMOID</span>
+              <div class="win-prob-bar-wrap">
+                <div class="win-prob-fill white-fill" id="telemetryWhiteWin" style="width: 55%;" title="White 55%">55%</div>
+                <div class="win-prob-fill draw-fill" id="telemetryDraw" style="width: 37%;" title="Draw 37%">37%</div>
+                <div class="win-prob-fill black-fill" id="telemetryBlackWin" style="width: 8%;" title="Black 8%">8%</div>
+              </div>
+              <small id="telemetryProbText">55% White · 37% Draw · 8% Black</small>
+            </div>
+
+            <div class="telemetry-metric">
+              <span class="t-label">THROUGHPUT SPEED</span>
+              <div class="t-value" id="telemetryNodes">124.8M</div>
+              <small>Nodes / Sec (SIMD AVX2/VNNI)</small>
+            </div>
+
+            <div class="telemetry-metric">
+              <span class="t-label">CANDIDATE MOVES (SOFTMAX P(a|s))</span>
+              <div class="softmax-bars" id="softmaxBars">
+                <div class="softmax-row">
+                  <span class="sm-move">1. e4</span>
+                  <div class="sm-bar-track"><div class="sm-bar-fill" style="width: 48%;"></div></div>
+                  <span class="sm-pct">48%</span>
+                </div>
+                <div class="softmax-row">
+                  <span class="sm-move">2. d4</span>
+                  <div class="sm-bar-track"><div class="sm-bar-fill" style="width: 35%;"></div></div>
+                  <span class="sm-pct">35%</span>
+                </div>
+                <div class="softmax-row">
+                  <span class="sm-move">3. Nf3</span>
+                  <div class="sm-bar-track"><div class="sm-bar-fill" style="width: 13%;"></div></div>
+                  <span class="sm-pct">13%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Key Features Showcase -->
+      <section class="features-section">
+        <div class="section-badge">POWERFUL ARSENAL</div>
+        <h2 class="section-heading">Everything You Need to Dominate</h2>
+
+        <div class="features-grid">
+          <div class="feature-card">
+            <div class="f-icon">📈</div>
+            <h3>Advantage Over Time Graph</h3>
+            <p>Track the positional evaluation curve ply by ply. Color-coded dots pinpoint exactly when you played a Good Move, Best Move, or Blunder.</p>
+          </div>
+          <div class="feature-card">
+            <div class="f-icon">🎯</div>
+            <h3>Move Quality Breakdown</h3>
+            <p>Get full game review scores: White vs Black accuracy percentages, Centipawn Loss (ACPL), and counts for Brilliant, Best, Good, and Inaccurate moves.</p>
+          </div>
+          <div class="feature-card">
+            <div class="f-icon">⚙️</div>
+            <h3>Calibrated AI Opponents</h3>
+            <p>Switch between Beginner (800 Elo), Balanced (1400 Elo), and Expert (2000 Elo) to practice at your ideal challenge level.</p>
+          </div>
+          <div class="feature-card">
+            <div class="f-icon">💡</div>
+            <h3>Tactical Move Hints</h3>
+            <p>Stuck in a complex position? Click "Hint" to receive engine recommendations, positional evaluation, and threat warnings.</p>
+          </div>
+          <div class="feature-card">
+            <div class="f-icon">🔊</div>
+            <h3>Web Audio Sound Design</h3>
+            <p>Zero-dependency, zero-latency procedural audio synthesizer creating crisp tones for moves, checks, captures, and victory.</p>
+          </div>
+          <div class="feature-card">
+            <div class="f-icon">👥</div>
+            <h3>Pass & Play Duel</h3>
+            <p>Switch to local 2-player mode to challenge a friend on the same screen with custom player names and independent clocks.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- AI Gladiator Combat Arena -->
+      <section class="modes-section" id="modesSection">
+        <div class="section-badge">CHOOSE YOUR ARENA</div>
+        <h2 class="section-heading">Select Your Combat Gladiator</h2>
+        <p class="section-lead">
+          Enter the battleground against neural network tiers calibrated from entry-level tactical nets to superhuman Grandmaster NNUE models, or duel a friend on the same screen.
+        </p>
+
+        <div class="modes-cards-grid arena-tier-grid">
+          <!-- Gladiator 1: Cadet -->
+          <div class="mode-card gladiator-card tier-cadet" data-mode="ai" data-diff="easy">
+            <div class="gladiator-badge">TIER I · CADET</div>
+            <div class="mode-card-header">
+              <span class="mode-icon">🟢</span>
+              <span class="mode-tag">800 ELO</span>
+            </div>
+            <h3>Neuron-800 AI</h3>
+            <p>Lightweight 3-ply neural sub-network. Instructive, forgiving, and focused on opening development fundamentals.</p>
+            <ul class="mode-features">
+              <li>✓ 3-Ply Heuristic Calculation</li>
+              <li>✓ Interactive Real-time Hints</li>
+              <li>✓ Generous Tactical Recovery</li>
+            </ul>
+            <button class="mode-launch-btn gladiator-btn" data-start-mode="ai" data-start-diff="easy">⚔️ Duel Neuron-800 ➔</button>
+          </div>
+
+          <!-- Gladiator 2: Tactical -->
+          <div class="mode-card gladiator-card tier-tactical" data-mode="ai" data-diff="medium">
+            <div class="gladiator-badge">TIER II · CHALLENGER</div>
+            <div class="mode-card-header">
+              <span class="mode-icon">🟡</span>
+              <span class="mode-tag">1400 ELO</span>
+            </div>
+            <h3>Tensor-1400 AI</h3>
+            <p>Balanced 8-ply neural transformer. Punishes blunders, fights for central file control, and launches sharp counter-attacks.</p>
+            <ul class="mode-features">
+              <li>✓ 8-Ply Calibrated Neural Search</li>
+              <li>✓ Live Advantage Bar Evaluation</li>
+              <li>✓ Dynamic Pawn Storm Defense</li>
+            </ul>
+            <button class="mode-launch-btn gladiator-btn" data-start-mode="ai" data-start-diff="medium">⚔️ Duel Tensor-1400 ➔</button>
+          </div>
+
+          <!-- Gladiator 3: Apex NNUE -->
+          <div class="mode-card gladiator-card tier-apex" data-mode="ai" data-diff="hard">
+            <div class="gladiator-badge">TIER III · APEX GLADIATOR</div>
+            <div class="mode-card-header">
+              <span class="mode-icon">🔴</span>
+              <span class="mode-tag">2200+ ELO</span>
+            </div>
+            <h3>Stockfish-Apex NNUE</h3>
+            <p>Full 15+ ply deep neural architecture. Superhuman tactical calculation, positional squeeze, and ruthless endgame conversion.</p>
+            <ul class="mode-features">
+              <li>✓ Deep NNUE Neural Evaluation</li>
+              <li>✓ 120M+ Nodes / Sec Search</li>
+              <li>✓ Master-Grade Endgame Precision</li>
+            </ul>
+            <button class="mode-launch-btn gladiator-btn" data-start-mode="ai" data-start-diff="hard">⚔️ Duel Apex NNUE ➔</button>
+          </div>
+
+          <!-- Gladiator 4: Colosseum 2-Player -->
+          <div class="mode-card gladiator-card tier-duel" data-mode="friend">
+            <div class="gladiator-badge">PVP COMBAT · PASS & PLAY</div>
+            <div class="mode-card-header">
+              <span class="mode-icon">👥</span>
+              <span class="mode-tag">2-PLAYER</span>
+            </div>
+            <h3>Pass & Play Colosseum</h3>
+            <p>Local side-by-side combat with custom player names, active player turn glow, and independent speed chess clocks.</p>
+            <ul class="mode-features">
+              <li>✓ Custom Player Names & Clocks</li>
+              <li>✓ Active Player Turn Card Glow</li>
+              <li>✓ Full PGN & Move History</li>
+            </ul>
+            <button class="mode-launch-btn gladiator-btn" data-start-mode="friend">⚔️ Enter Colosseum Duel ➔</button>
+          </div>
+
+          <!-- Gladiator 5: Analysis Studio -->
+          <div class="mode-card gladiator-card tier-studio" data-mode="analysis">
+            <div class="gladiator-badge">AI LAB · EVALUATION TENSORS</div>
+            <div class="mode-card-header">
+              <span class="mode-icon">📊</span>
+              <span class="mode-tag">STUDIO</span>
+            </div>
+            <h3>Neural Review Studio</h3>
+            <p>Move-by-move quality graphs, centipawn loss curves, brilliant move highlights, and engine suggestions for every ply.</p>
+            <ul class="mode-features">
+              <li>✓ Advantage Over Time Canvas</li>
+              <li>✓ White & Black Accuracy ACPL</li>
+              <li>✓ Brilliant Move & Blunder Radar</li>
+            </ul>
+            <button class="mode-launch-btn gladiator-btn" data-start-mode="review">📈 Launch Review Studio ➔</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Footer -->
+      <footer class="landing-footer">
+        <div class="footer-left">
+          <div class="brand"><span class="brand-icon">♞</span> ChessBot <span>AI</span></div>
+          <p>The premier browser chess arena. Built with Stockfish 17+ and modern web technologies.</p>
+        </div>
+        <div class="footer-actions">
+          <button class="footer-btn" id="footerPlayBtn">Launch Game Arena ♟</button>
+        </div>
+      </footer>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- ARENA VIEW (CHESSBOARD, CONTROLS & ANALYSIS STUDIO)        -->
+    <!-- ========================================================= -->
+    <div id="arenaView" class="arena-view hidden">
+      <div class="arena-top-controls">
+        <button class="back-home-btn" id="backToHomeBtn">← Back to Overview</button>
+        <div class="arena-breadcrumb">
+          <span class="bc-label">ARENA MODE:</span>
+          <strong id="arenaCurrentMode">VS STOCKFISH AI</strong>
+        </div>
+      </div>
+
+      <main class="main-grid">
+        <section class="game-area">
+          <div class="game-header">
+            <div>
+              <div class="eyebrow">CHESS ARENA</div>
+              <h1 id="gameTitle">Challenge the AI</h1>
+              <p id="gameSubtitle">Precision chess against Stockfish or built-in AI.</p>
+            </div>
+            <div class="connection" id="connectionBadge">
+              <span id="connectionDot" class="conn-dot"></span>
+              <span id="connectionText">DETECTING ENGINE…</span>
+            </div>
+          </div>
+
+          <div class="board-stage">
+            <!-- Real-time Move Quality Toast -->
+            <div id="moveQualityToast" class="move-quality-toast hidden">
+              <span class="toast-icon">★</span>
+              <span class="toast-text">Best Move!</span>
+            </div>
+
+            <!-- Top Player Card (Black / Opponent) -->
+            <div class="player-card" id="blackPlayerCard">
+              <div class="player-info">
+                <div class="avatar ai-avatar" id="blackAvatar">♟</div>
+                <div>
+                  <strong id="blackName">ChessBot AI</strong>
+                  <small id="blackMeta">Stockfish Engine · <b id="rating">1400</b></small>
+                </div>
+              </div>
+              <div class="captured-and-clock">
+                <div class="captured-row" id="blackCaptured"><span class="captured-pieces"></span><span class="diff-tag"></span></div>
+                <div class="clock" id="black-timer">05:00</div>
+              </div>
+            </div>
+
+            <!-- Board & Evaluation Bar -->
+            <div class="board-container">
+              <div class="eval-bar-wrapper" id="evalBarWrapper" title="Position Evaluation">
+                <div class="eval-bar" id="evalBar">
+                  <div class="eval-fill" id="evalFill" style="height: 50%;"></div>
+                </div>
+                <span class="eval-score" id="evalScore">0.0</span>
+              </div>
+
+              <div class="chess-board-wrapper">
+                <div class="chess-board" id="board" aria-label="Chess board"></div>
+              </div>
+            </div>
+
+            <!-- Bottom Player Card (White / Player) -->
+            <div class="player-card" id="whitePlayerCard">
+              <div class="player-info">
+                <div class="avatar user-avatar" id="whiteAvatar">♙</div>
+                <div>
+                  <strong id="whiteName">You</strong>
+                  <small id="whiteMeta">White · Player</small>
+                </div>
+              </div>
+              <div class="captured-and-clock">
+                <div class="captured-row" id="whiteCaptured"><span class="captured-pieces"></span><span class="diff-tag"></span></div>
+                <div class="clock active-clock" id="white-timer">05:00</div>
+              </div>
+            </div>
+
+            <div class="status-bar">
+              <span class="status-dot"></span>
+              <span id="status">White's move — Make your first move to begin.</span>
+              <span id="thinking" class="thinking hidden">AI is thinking <i></i><i></i><i></i></span>
+            </div>
+          </div>
+        </section>
+
+        <aside class="side-panel">
+          <div class="panel-tabs">
+            <button class="tab active" data-panel="gamePanel">CONTROLS</button>
+            <button class="tab" data-panel="movesPanel">MOVES <span id="moveCount">0</span></button>
+            <button class="tab" data-panel="analysisPanel" id="analysisTab">ANALYSIS 📈</button>
+          </div>
+
+          <!-- Controls Tab -->
+          <div id="gamePanel">
+            <div class="panel-section mode-section">
+              <div class="section-title"><span>Game Mode</span><span id="modeLabel">VS AI</span></div>
+              <div class="mode-grid">
+                <button class="mode-btn selected" data-mode="ai"><span>🤖</span><b>VS AI</b><small>Stockfish / Local</small></button>
+                <button class="mode-btn" data-mode="friend"><span>👥</span><b>VS Friend</b><small>Pass & Play</small></button>
+              </div>
+            </div>
+
+            <div class="panel-section side-section" id="sideSection">
+              <div class="section-title"><span>Play As</span><span id="sideLabel">White</span></div>
+              <div class="side-grid">
+                <button class="side-btn selected" data-side="w">♙ White (Plays First)</button>
+                <button class="side-btn" data-side="b">♟ Black (AI Plays First)</button>
+              </div>
+            </div>
+
+            <div class="panel-section difficulty-section" id="difficultySection">
+              <div class="section-title"><span>AI Difficulty</span><span id="difficultyLabel">Balanced</span></div>
+              <div class="difficulty-grid">
+                <button class="difficulty" data-level="easy"><span>●</span><b>Easy</b><small>Beginner</small></button>
+                <button class="difficulty selected" data-level="medium"><span>●</span><b>Medium</b><small>Balanced</small></button>
+                <button class="difficulty" data-level="hard"><span>●</span><b>Hard</b><small>Expert</small></button>
+              </div>
+            </div>
+
+            <div class="panel-section time-section" id="timeSection">
+              <div class="section-title"><span>Time Control</span><span id="timeLabel">5 min (Rapid)</span></div>
+              <div class="time-grid">
+                <button class="time-btn" data-time="60">1 min</button>
+                <button class="time-btn" data-time="180">3 min</button>
+                <button class="time-btn selected" data-time="300">5 min</button>
+                <button class="time-btn" data-time="600">10 min</button>
+                <button class="time-btn" data-time="0">∞</button>
+              </div>
+            </div>
+
+            <div class="panel-section friend-section hidden" id="friendSection">
+              <div class="section-title"><span>Players</span><span>2 PLAYERS</span></div>
+              <div class="friend-fields">
+                <label>White Player <input id="whitePlayerInput" value="Player 1" maxlength="18" /></label>
+                <label>Black Player <input id="blackPlayerInput" value="Player 2" maxlength="18" /></label>
+              </div>
+            </div>
+
+            <div class="panel-section tip-section">
+              <div class="tip-icon">💡</div>
+              <div><b>Strategy Tip</b><p id="tipText">Control the center with pawns and develop your minor pieces early.</p></div>
+            </div>
+
+            <div class="controls">
+              <button class="secondary" id="undoBtn" title="Take back move">↺ Undo</button>
+              <button class="secondary" id="hintBtn" title="Get best move recommendation">💡 Hint</button>
+              <button class="secondary" id="analysisShortcutBtn" title="Analyze game performance & graphs">📈 Review</button>
+              <button class="secondary" id="pauseBtn" title="Pause / Resume timers">Ⅱ Pause</button>
+              <button class="secondary" id="flipBtn" title="Flip chessboard perspective">↕ Flip</button>
+              <button class="secondary btn-danger" id="resignBtn" title="Resign current match">⚑ Resign</button>
+              <button class="primary btn-reset" id="newGameBtn" title="Reset and start new game">↺ Reset Game</button>
+            </div>
+          </div>
+
+          <!-- Moves Tab -->
+          <div id="movesPanel" class="moves-panel hidden">
+            <div class="panel-section moves-section">
+              <div class="section-title">
+                <span>Move History</span>
+                <button id="copyPgn" class="text-btn">Copy PGN</button>
+              </div>
+              <div class="move-list" id="moveList"><div class="empty-moves">Your moves will appear here.</div></div>
+            </div>
+          </div>
+
+          <!-- Analysis Tab (Move Graphs & Review) -->
+          <div id="analysisPanel" class="analysis-panel hidden">
+            <div class="panel-section analysis-section">
+              <div class="section-title">
+                <span>Game Review & Report</span>
+                <button id="runAnalysisBtn" class="text-btn primary-text-btn">▶ Run Analysis</button>
+              </div>
+
+              <!-- Accuracy Summary -->
+              <div class="accuracy-summary">
+                <div class="accuracy-card white-acc-card">
+                  <div class="acc-badge">WHITE</div>
+                  <div class="acc-val" id="whiteAccuracyVal">--%</div>
+                  <small id="whiteAcplVal">Accuracy</small>
+                </div>
+                <div class="accuracy-card black-acc-card">
+                  <div class="acc-badge">BLACK</div>
+                  <div class="acc-val" id="blackAccuracyVal">--%</div>
+                  <small id="blackAcplVal">Accuracy</small>
+                </div>
+              </div>
+
+              <!-- Advantage & Move Quality Graph -->
+              <div class="graph-section">
+                <div class="graph-header">
+                  <strong>Advantage Over Time</strong>
+                  <div class="graph-legend">
+                    <span class="legend-item"><i class="dot dot-w"></i> White Adv.</span>
+                    <span class="legend-item"><i class="dot dot-b"></i> Black Adv.</span>
+                  </div>
+                </div>
+                <div class="canvas-wrapper">
+                  <canvas id="analysisCanvas" width="520" height="200"></canvas>
+                  <div id="graphTooltip" class="graph-tooltip hidden"></div>
+                </div>
+
+                <!-- Move Step Scrubber -->
+                <div class="analysis-scrubber-controls">
+                  <button class="scrub-btn" id="scrubStartBtn" title="First Move">⏮</button>
+                  <button class="scrub-btn" id="scrubPrevBtn" title="Previous Move">◀</button>
+                  <button class="scrub-btn scrub-play-btn" id="scrubAutoPlayBtn" title="Auto-Play Review">▶ Auto</button>
+                  <button class="scrub-btn" id="scrubNextBtn" title="Next Move">▶</button>
+                  <button class="scrub-btn" id="scrubEndBtn" title="Current / Last Move">⏭</button>
+                </div>
+
+                <div class="graph-instruction">Click or hover any dot on graph to jump to that move</div>
+              </div>
+
+              <!-- Selected Move Box -->
+              <div id="selectedMoveBox" class="selected-move-box hidden">
+                <div class="move-box-header">
+                  <span id="boxMoveBadge" class="class-badge best">★ Best</span>
+                  <strong id="boxMoveTitle">Move 1: e4</strong>
+                </div>
+                <div class="move-box-body">
+                  <span id="boxMoveEval">Eval: +0.4</span>
+                  <span id="boxEngineSuggest">Stockfish: e4</span>
+                </div>
+              </div>
+
+              <!-- Key Moments & Good Moves Highlights -->
+              <div class="highlights-section" id="highlightsSection">
+                <div class="quality-title">Key Moments & Best Moves</div>
+                <div class="highlights-list" id="highlightsList">
+                  <div class="empty-highlights">Play moves and click "Run Analysis" to highlight your best moves and blunders.</div>
+                </div>
+              </div>
+
+              <!-- Move Quality Breakdown -->
+              <div class="quality-breakdown">
+                <div class="quality-title">Move Quality Breakdown</div>
+                <div class="breakdown-table">
+                  <div class="b-row b-head">
+                    <span>Quality</span><span>White</span><span>Black</span>
+                  </div>
+                  <div class="b-row">
+                    <span><i class="badge-icon icon-brilliant">!!</i> Brilliant</span>
+                    <b id="cntWBrilliant" class="cyan-text">0</b>
+                    <b id="cntBBrilliant" class="cyan-text">0</b>
+                  </div>
+                  <div class="b-row">
+                    <span><i class="badge-icon icon-best">★</i> Best Move</span>
+                    <b id="cntWBest">0</b>
+                    <b id="cntBBest">0</b>
+                  </div>
+                  <div class="b-row">
+                    <span><i class="badge-icon icon-excellent">✓</i> Excellent</span>
+                    <b id="cntWExc">0</b>
+                    <b id="cntBExc">0</b>
+                  </div>
+                  <div class="b-row">
+                    <span><i class="badge-icon icon-good">👍</i> Good</span>
+                    <b id="cntWGood">0</b>
+                    <b id="cntBGood">0</b>
+                  </div>
+                  <div class="b-row">
+                    <span><i class="badge-icon icon-inaccuracy">?!</i> Inaccuracy</span>
+                    <b id="cntWInacc" class="warn-text">0</b>
+                    <b id="cntBInacc" class="warn-text">0</b>
+                  </div>
+                  <div class="b-row">
+                    <span><i class="badge-icon icon-mistake">?</i> Mistake</span>
+                    <b id="cntWMistake" class="orange-text">0</b>
+                    <b id="cntBMistake" class="orange-text">0</b>
+                  </div>
+                  <div class="b-row">
+                    <span><i class="badge-icon icon-blunder">??</i> Blunder</span>
+                    <b id="cntWBlunder" class="danger-text">0</b>
+                    <b id="cntBBlunder" class="danger-text">0</b>
+                  </div>
+                </div>
+              </div>
+
+              <div id="analysisStatus" class="analysis-status-text">Click "Run Analysis" to evaluate the game with Stockfish.</div>
+            </div>
+          </div>
+        </aside>
+      </main>
+    </div>
+  </div>
+
+  <!-- Pawn Promotion Modal -->
+  <div class="modal-backdrop hidden" id="promotionModal">
+    <div class="promotion-modal">
+      <div class="eyebrow">PAWN PROMOTION</div>
+      <h2>Choose Piece</h2>
+      <p>Select which piece to promote your pawn to:</p>
+      <div class="promotion-choices" id="promotionChoices">
+        <button class="promo-btn" data-piece="q"><span class="promo-icon">♛</span><b>Queen</b></button>
+        <button class="promo-btn" data-piece="r"><span class="promo-icon">♜</span><b>Rook</b></button>
+        <button class="promo-btn" data-piece="b"><span class="promo-icon">♝</span><b>Bishop</b></button>
+        <button class="promo-btn" data-piece="n"><span class="promo-icon">♞</span><b>Knight</b></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Result Modal -->
+  <div class="modal-backdrop hidden" id="gameResultModal">
+    <div class="result-modal">
+      <div class="result-icon" id="resultIcon">♛</div>
+      <div class="eyebrow">MATCH COMPLETE</div>
+      <h2 id="gameResultText">Game Over</h2>
+      <p id="resultSubtext">Well played.</p>
+      <div class="result-actions">
+        <button class="primary" id="reviewGameBtn">📊 Review Game & Graphs</button>
+        <button class="secondary" id="playAgainBtn">Play Again</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Authentication Modal (Login & Sign Up) -->
+  <div class="modal-backdrop hidden" id="authModal">
+    <div class="auth-modal">
+      <button class="auth-close-btn" id="authCloseBtn" title="Close modal">✕</button>
+      <div class="auth-header">
+        <div class="auth-brand"><span class="brand-icon">♞</span> Chess<span class="brand-accent">Bot</span></div>
+        <p class="auth-subtitle">Sign in to track your Elo rating, game history, and analysis records.</p>
+      </div>
+
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tabSignInBtn">Sign In</button>
+        <button class="auth-tab" id="tabSignUpBtn">Create Account</button>
+      </div>
+
+      <div id="authAlert" class="auth-alert hidden"></div>
+
+      <!-- Sign In Form -->
+      <form id="signInForm" class="auth-form" onsubmit="return false;">
+        <div class="form-group">
+          <label for="loginUsername">Username or Email</label>
+          <input type="text" id="loginUsername" placeholder="e.g. grandmaster or user@mail.com" required autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label for="loginPassword">Password</label>
+          <div class="password-wrap">
+            <input type="password" id="loginPassword" placeholder="••••••••" required autocomplete="current-password" />
+            <button type="button" class="pwd-toggle" id="toggleLoginPwd" title="Show/Hide password">👁</button>
+          </div>
+        </div>
+        <button type="submit" class="auth-submit-btn" id="signInSubmitBtn">Sign In to Arena</button>
+        <div class="auth-footer-links">
+          <span>New to ChessBot? <a href="#" id="linkToSignUp">Create an account</a></span>
+          <a href="#" id="guestContinueBtn" class="guest-link">⚡ Continue as Guest</a>
+        </div>
+      </form>
+
+      <!-- Sign Up Form -->
+      <form id="signUpForm" class="auth-form hidden" onsubmit="return false;">
+        <div class="form-group">
+          <label for="signupDisplayName">Display Name</label>
+          <input type="text" id="signupDisplayName" placeholder="e.g. Bobby Fischer" required />
+        </div>
+        <div class="form-group">
+          <label for="signupUsername">Username</label>
+          <input type="text" id="signupUsername" placeholder="Letters and numbers (min 3 chars)" required autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label for="signupEmail">Email Address</label>
+          <input type="email" id="signupEmail" placeholder="yourname@domain.com" required autocomplete="email" />
+        </div>
+        <div class="form-group">
+          <label for="signupPassword">Password</label>
+          <div class="password-wrap">
+            <input type="password" id="signupPassword" placeholder="At least 6 characters" required autocomplete="new-password" />
+            <button type="button" class="pwd-toggle" id="toggleSignupPwd" title="Show/Hide password">👁</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="signupConfirmPassword">Confirm Password</label>
+          <input type="password" id="signupConfirmPassword" placeholder="Re-enter password" required autocomplete="new-password" />
+        </div>
+        <button type="submit" class="auth-submit-btn" id="signUpSubmitBtn">Create Account & Play</button>
+        <div class="auth-footer-links">
+          <span>Already have an account? <a href="#" id="linkToSignIn">Sign In</a></span>
+          <a href="#" id="guestContinueBtn2" class="guest-link">⚡ Continue as Guest</a>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
