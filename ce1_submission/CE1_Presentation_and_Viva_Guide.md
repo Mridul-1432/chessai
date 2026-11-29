@@ -14,10 +14,12 @@
 | **3. Objectives (3-5)** | 1. Clean & preprocess 20,000+ competitive chess records.<br>2. Perform missing value treatment & outlier verification.<br>3. Encode categorical features (Label & One-Hot).<br>4. Engineer key chess metrics (`rating_diff`, `opening_ratio`).<br>5. Conduct statistical EDA & prepare scaled train/test splits. | Code cell 1 with markdown breakdown. |
 | **4. Dataset Collection & Description** | Lichess 20,000+ Competitive Chess Matches (Kaggle). Formats: `.csv`. Features: `white_rating`, `black_rating`, `turns`, `victory_status`, `winner`, `opening_eco`, etc. | `df.info()`, `df.describe()`, schema inspection table. |
 | **5. Data Cleaning** | Drop non-predictive IDs (`id`, `created_at`), remove duplicates, filter out aborted/accidental games (`turns <= 2`). | `df.drop_duplicates()`, `df.drop()`, row count verification. |
-| **6. Missing Values** | Detect nulls across all columns. Impute numerical features via median and categorical features via mode. Verify with `assert df.isnull().sum().sum() == 0`. | Missing value bar chart / inspection output. |
+| **6. Missing Values & Transformation** | Detect nulls across all columns. Impute numerical features via median and categorical features via mode. Verify with `assert df.isnull().sum().sum() == 0`. Clip extreme rating/turn values using IQR bounds and apply `log1p` to the right-skewed `turns` column. | Missing-value inspection, IQR verification, and transformed feature preview. |
+| **6A. Data Integration** | Build a compact opening-reference table (`opening_eco` → `opening_family`) and merge it into the game records. This demonstrates combining the main game dataset with a domain reference dataset. | `merge()` result and row-count/key-integrity verification. |
 | **7. Categorical Data Encoding** | **Label Encoding** on target `winner` (Draw: 0, White: 1, Black: 2).<br>**One-Hot Encoding** on `victory_status`, `skill_tier`, and top 8 `opening_eco` codes. | `pd.get_dummies()`, `df_encoded.head()`. |
 | **8. EDA & Visualizations** | 1. Outcome distribution (White advantage).<br>2. Rating difference vs outcome boxplot.<br>3. Game length (turns) KDE distribution.<br>4. Feature correlation heatmap. | 4-panel high-res visualization (`eda_visualizations.png`) with detailed observations. |
-| **9. Feature Selection / Engineering** | Engineer `rating_diff`, `avg_rating`, `opening_ratio`, `skill_tier`. Clearly split into Feature Matrix **X** and Target **y**. Standardize with `StandardScaler()`. | `X_train, X_test, y_train, y_test` with 80/20 train/test split. |
+| **9. Feature Engineering, Reduction & Selection** | Engineer `rating_diff`, `avg_rating`, `opening_ratio`, `skill_tier`, `game_phase`, and integrated `opening_family`. Reduce high-cardinality opening codes to top 8 + `Other`; remove identifiers and post-game leakage (`victory_status`) from features; then apply `VarianceThreshold` and mutual-information `SelectKBest` on training data only. | Selected-feature list plus reduced `X_train` / `X_test`. |
+| **9A. Normalization & Standardization** | Demonstrate both `MinMaxScaler` normalization and `StandardScaler` standardization after the split. The standardized matrix is retained as the final CE-1 model-ready dataset. | Train-fitted scaler output, with no test-data leakage. |
 | **10. Pre-Processing Dataset Screenshot** | Display final transformed, scaled, encoded training matrix ready for model algorithms. | Formatted DataFrame display (`display_df.head(10)`). |
 | **11. Conclusion** | Summary of all CE-1 achievements: clean tabular dataset, zero leakage, standardized feature spaces. | Markdown conclusion block. |
 | **12. Project Planning & Future Scope** | Roadmap for CE-2: Training Random Forest, XGBoost, and MLP classifiers, hyperparameter tuning, confusion matrix evaluation, and live Web Arena integration. | CE-2 timeline & architecture blueprint. |
@@ -64,6 +66,8 @@
 - **Outlier / Noise Filtering**: Filtered out non-games with $\le 2$ turns (misclicks and immediate forfeits).
 - **Column Pruning**: Dropped non-predictive identifiers (`id`, `created_at`, `moves`).
 - **Missing Value Strategy**: Verified nulls; applied median imputation for numericals and mode for categoricals. Final verification confirms 0 missing values.
+- **Data Transformation**: Clipped extreme ratings/game lengths with IQR bounds and used `log1p(turns)` to reduce right-skew in game duration.
+- **Data Integration**: Merged a separate opening reference table using `opening_eco` to add an `opening_family` feature.
 
 ### Slide 7: Categorical Encoding & Feature Engineering
 - **Feature Engineering**:
@@ -87,8 +91,9 @@
 - **Draw Sparsity**: Draws occur primarily when `rating_diff` is near zero and among master-level games (`avg_rating > 1900`).
 
 ### Slide 10: Feature Selection, Scaling & Train-Test Split
-- **Feature Matrix $X$**: 16 processed features; **Target $y$**: Encoded winner.
-- **Feature Scaling**: Applied `StandardScaler` ($\mu = 0, \sigma = 1$) to all continuous variables.
+- **Feature Matrix $X$**: Engineered and encoded features; **Target $y$**: Encoded winner. Post-game `victory_status` is excluded to avoid target leakage.
+- **Feature Reduction/Selection**: Top 8 ECO codes + `Other` reduce dimensionality; `VarianceThreshold` removes constant features and mutual-information `SelectKBest` selects the 12 most informative features.
+- **Scaling**: Demonstrated Min-Max normalization ($[0,1]$) and retained `StandardScaler` ($\mu = 0, \sigma = 1$) as the final model-ready representation.
 - **Split**: 80% Training ($N = 16,000$), 20% Testing ($N = 4,000$) with stratified sampling.
 - **Data Leakage Prevention**: Scaler fitted exclusively on $X_{train}$ and applied to $X_{test}$.
 

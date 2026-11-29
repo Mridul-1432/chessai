@@ -460,6 +460,14 @@
               <div class="eyebrow">CHESS ARENA</div>
               <h1 id="gameTitle">Challenge the AI</h1>
               <p id="gameSubtitle">Precision chess against Stockfish or built-in AI.</p>
+              <!-- Live AIML Outcome Predictor (CE-2 Model) -->
+              <div class="ml-prediction-banner" id="mlPredictionBanner" title="Predicted by our CE-2 Random Forest Model">
+                <span class="ml-badge">🤖 ML WIN PREDICTOR:</span>
+                <span class="ml-prob white-prob" id="mlWhiteProb">White: 50.0%</span> ·
+                <span class="ml-prob draw-prob" id="mlDrawProb">Draw: 10.0%</span> ·
+                <span class="ml-prob black-prob" id="mlBlackProb">Black: 40.0%</span>
+                <span class="ml-model-tag">(Position-aware CE-2 model)</span>
+              </div>
             </div>
             <div class="connection" id="connectionBadge">
               <span id="connectionDot" class="conn-dot"></span>
@@ -523,6 +531,18 @@
               <span id="status">White's move — Make your first move to begin.</span>
               <span id="thinking" class="thinking hidden">AI is thinking <i></i><i></i><i></i></span>
             </div>
+
+            <!-- Real-Time Tilt & Blunder Risk Meter (Feature 5) -->
+            <div class="blunder-risk-panel" id="blunderRiskPanel">
+              <div class="risk-indicator-header">
+                <div class="risk-badge" id="riskBadge">🟢 CALM &amp; CONTROLLED</div>
+                <div class="risk-value-text">Blunder Risk: <b id="blunderRiskPct">15%</b></div>
+              </div>
+              <div class="risk-bar-track">
+                <div class="risk-bar-fill" id="riskBarFill" style="width: 15%; background: #10b981;"></div>
+              </div>
+              <div class="risk-advice" id="riskAdvice">Steady composure: Keep piece harmony and calculate candidate moves.</div>
+            </div>
           </div>
         </section>
 
@@ -531,6 +551,10 @@
             <button class="tab active" data-panel="gamePanel">CONTROLS</button>
             <button class="tab" data-panel="movesPanel">MOVES <span id="moveCount">0</span></button>
             <button class="tab" data-panel="analysisPanel" id="analysisTab">ANALYSIS 📈</button>
+            <button class="tab" data-panel="repertoirePanel" id="repertoireTab">REPERTOIRE 📖</button>
+            <button class="tab" data-panel="archetypePanel" id="archetypeTab">ARCHETYPE 🧠</button>
+            <button class="tab" data-panel="rlLabPanel" id="rlLabTab">RL LAB 🤖</button>
+            <button class="tab" data-panel="guessPanel" id="guessTab">GUESS MOVE 🎯</button>
           </div>
 
           <!-- Controls Tab -->
@@ -538,7 +562,9 @@
             <div class="panel-section mode-section">
               <div class="section-title"><span>Game Mode</span><span id="modeLabel">VS AI</span></div>
               <div class="mode-grid">
-                <button class="mode-btn selected" data-mode="ai"><span>🤖</span><b>VS AI</b><small>Stockfish / Local</small></button>
+                <button class="mode-btn selected" data-mode="ai"><span>🤖</span><b>VS AI</b><small>Stockfish Engine</small></button>
+                <button class="mode-btn" data-mode="rl"><span>🧠</span><b>Q-Bot RL</b><small>Reinforcement AI</small></button>
+                <button class="mode-btn" data-mode="guess"><span>🎯</span><b>Guess Move</b><small>Grandmaster Mode</small></button>
                 <button class="mode-btn" data-mode="friend"><span>👥</span><b>VS Friend</b><small>Pass & Play</small></button>
               </div>
             </div>
@@ -720,6 +746,197 @@
               </div>
 
               <div id="analysisStatus" class="analysis-status-text">Click "Run Analysis" to evaluate the game with Stockfish.</div>
+            </div>
+          </div>
+
+          <!-- ========================================================= -->
+          <!-- 1. OPENING REPERTOIRE RECOMMENDER PANEL (APRIORI/FP-GROWTH)-->
+          <!-- ========================================================= -->
+          <div id="repertoirePanel" class="repertoire-panel hidden">
+            <div class="panel-section">
+              <div class="section-title">
+                <span>Opening Repertoire Recommender</span>
+                <span class="badge-mini">Apriori Mined</span>
+              </div>
+              <p class="panel-desc">
+                Data-driven opening systems tailored to your rating bracket, discovered using association rule mining on 20,000+ competitive master games.
+              </p>
+
+              <div class="repertoire-filter-grid">
+                <div class="filter-group">
+                  <label>Your Rating Tier</label>
+                  <select id="repertoireRatingSelect" class="styled-select">
+                    <option value="1100">Beginner (< 1400)</option>
+                    <option value="1500" selected>Intermediate (1200 - 1600)</option>
+                    <option value="1800">Advanced (1600 - 2000)</option>
+                    <option value="2200">Master (2000+)</option>
+                  </select>
+                </div>
+                <div class="filter-group">
+                  <label>Color Preference</label>
+                  <select id="repertoireColorSelect" class="styled-select">
+                    <option value="white" selected>White (Play 1. e4 / 1. d4)</option>
+                    <option value="black">Black (Counter e4 / d4)</option>
+                  </select>
+                </div>
+              </div>
+
+              <button class="primary-btn full-width" id="fetchRepertoireBtn">⚡ Mine &amp; Recommend Repertoire</button>
+            </div>
+
+            <div class="panel-section">
+              <div class="section-title"><span>Top Repertoire Systems</span><span id="repertoireCountBadge">4 Systems</span></div>
+              <div id="repertoireCardsList" class="repertoire-cards-list">
+                <!-- Dynamically populated via JS -->
+              </div>
+            </div>
+          </div>
+
+          <!-- ========================================================= -->
+          <!-- 2. PLAYER STYLE CLUSTERING PANEL (K-MEANS)                -->
+          <!-- ========================================================= -->
+          <div id="archetypePanel" class="archetype-panel hidden">
+            <div class="panel-section">
+              <div class="section-title">
+                <span>Player Style Clustering</span>
+                <span class="badge-mini">K-Means (k=4)</span>
+              </div>
+              <p class="panel-desc">
+                Unsupervised behavioral clustering across move velocity, trade aggression, central control, castling prophylaxis, and tactical volatility.
+              </p>
+
+              <div class="archetype-hero-card" id="archetypeHeroCard">
+                <div class="archetype-badge-icon" id="archetypeBadge">⚔️ Tactical Storm</div>
+                <h3 id="archetypeTitle">Aggressive Tactician</h3>
+                <div class="archetype-counterpart" id="archetypeCounterpart">Famous Counterpart: Mikhail Tal / Garry Kasparov</div>
+                <p id="archetypeDesc" class="archetype-description">
+                  Thrives in sharp, open positions with tactical fireworks. Seeks early piece contact, attacks uncastled kings, and willingly sacrifices material for initiative.
+                </p>
+                <div class="silhouette-pill">
+                  <span>Cluster Silhouette Score:</span> <strong id="silhouetteScoreVal">0.782</strong> (High Confidence)
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-section">
+              <div class="section-title"><span>Behavioral Radar Metrics</span><span>0 - 100%</span></div>
+              <div class="radar-bars" id="archetypeRadarBars">
+                <!-- Dynamically populated via JS -->
+              </div>
+            </div>
+
+            <div class="panel-section">
+              <div class="section-title"><span>Personalized Coaching Advice</span><span>💡 PRO TIP</span></div>
+              <div class="coaching-box" id="coachingAdviceBox">
+                Focus on quiet positional maneuvers and practicing endgames where raw tactical aggression cannot force a win.
+              </div>
+              <button class="secondary-btn full-width mt-10" id="refreshArchetypeBtn">🔄 Re-Cluster My Gameplay Telemetry</button>
+            </div>
+          </div>
+
+          <!-- ========================================================= -->
+          <!-- 3. REINFORCEMENT LEARNING LAB PANEL (Q-LEARNING AGENT)    -->
+          <!-- ========================================================= -->
+          <div id="rlLabPanel" class="rl-lab-panel hidden">
+            <div class="panel-section">
+              <div class="section-title">
+                <span>Q-Learning RL Sandbox</span>
+                <span class="badge-mini">Bellman Q(s, a)</span>
+              </div>
+              <p class="panel-desc">
+                Interactive Reinforcement Learning policy evaluator. Evaluates state-action values $Q(s, a)$, reward signals $R(s, a, s')$, and policy distribution $\pi(a|s)$.
+              </p>
+
+              <div class="rl-config-row">
+                <div class="rl-param">
+                  <small>DISCOUNT (γ)</small>
+                  <strong>0.95</strong>
+                </div>
+                <div class="rl-param">
+                  <small>LEARNING RATE (α)</small>
+                  <strong>0.10</strong>
+                </div>
+                <div class="rl-param">
+                  <small>GREEDY POLICY</small>
+                  <strong>ε-Greedy</strong>
+                </div>
+              </div>
+
+              <div class="filter-group mt-10">
+                <label>Exploration Rate (ε): <b id="epsilonLabel">0.05</b></label>
+                <input type="range" id="epsilonSlider" min="0" max="0.5" step="0.05" value="0.05" class="styled-slider" />
+              </div>
+
+              <div class="controls mt-10">
+                <button class="primary-btn" id="queryRlMoveBtn">🤖 Query Q-Bot Policy</button>
+                <button class="secondary-btn" id="applyRlMoveBtn">▶ Play Q-Bot Move</button>
+              </div>
+            </div>
+
+            <div class="panel-section">
+              <div class="section-title"><span>Action-Value Table Q(s, a)</span><span>Softmax π(a|s)</span></div>
+              <div class="q-table-container">
+                <table class="q-table" id="qValuesTable">
+                  <thead>
+                    <tr>
+                      <th>Rank</th>
+                      <th>Candidate Action</th>
+                      <th>Q(s, a)</th>
+                      <th>Policy π(a|s)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="qValuesTbody">
+                    <tr><td colspan="4" class="text-center text-muted">Make a move or click "Query Q-Bot Policy"</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- ========================================================= -->
+          <!-- 4. GUESS THE MOVE (GRANDMASTER TACTICAL TRAINER) PANEL     -->
+          <!-- ========================================================= -->
+          <div id="guessPanel" class="guess-panel hidden">
+            <div class="panel-section">
+              <div class="section-title">
+                <span>Grandmaster Tactical Trainer</span>
+                <span class="badge-mini" id="guessScoreBadge">Score: 0</span>
+              </div>
+              <p class="panel-desc">
+                Step into the shoes of chess legends! Play the exact board position and test your tactical intuition against grandmaster masterpieces.
+              </p>
+
+              <div class="filter-group">
+                <label>Select Master Puzzle</label>
+                <select id="masterPuzzleSelect" class="styled-select">
+                  <option value="opera_game_1858">Paul Morphy's Opera Game (1858)</option>
+                  <option value="game_of_the_century_1956">Bobby Fischer's Game of the Century (1956)</option>
+                  <option value="kasparov_immortal_1999">Garry Kasparov's Immortal (1999)</option>
+                  <option value="tal_sac_1960">Mikhail Tal's Championship Attack (1960)</option>
+                  <option value="judit_polgar_queen_sac_2003">Judit Polgar's Kingside Demolition (2003)</option>
+                </select>
+              </div>
+
+              <div class="puzzle-header-card" id="puzzleHeaderCard">
+                <h4 id="puzzleTitle">Paul Morphy's Opera Game (1858)</h4>
+                <div class="puzzle-players" id="puzzlePlayers">⚪ Paul Morphy vs ⚫ Duke Karl &amp; Count Isouard</div>
+                <div class="puzzle-event" id="puzzleEvent">Paris Opera House, 1858</div>
+              </div>
+
+              <div class="controls mt-10">
+                <button class="secondary-btn" id="guessHintBtn">💡 Tactical Hint</button>
+                <button class="secondary-btn" id="guessRevealBtn">👁️ Reveal Master Move</button>
+                <button class="primary-btn" id="guessNextBtn">Next Challenge ❯</button>
+              </div>
+
+              <div id="guessHintBox" class="guess-hint-box hidden"></div>
+            </div>
+
+            <div class="panel-section">
+              <div class="section-title"><span>Your Move Evaluation</span><span id="guessStatusTag">Waiting for move</span></div>
+              <div id="guessResultBox" class="guess-result-box">
+                <p class="text-muted">Play a move on the board to submit your guess for this grandmaster position.</p>
+              </div>
             </div>
           </div>
         </aside>

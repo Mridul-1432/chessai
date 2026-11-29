@@ -2829,5 +2829,451 @@ body.light-mode .eval-fill {
   box-shadow: 0 0 12px rgba(59, 130, 246, 0.4) !important;
 }
 
+/* ========================================================= */
+/* CONTINUOUS EVALUATION-2 (CE-2): AIML PREDICTION BANNER    */
+/* ========================================================= */
+.ml-prediction-banner {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 5px 12px;
+  background: rgba(31, 111, 235, 0.12);
+  border: 1px solid rgba(88, 166, 255, 0.35);
+  border-radius: 8px;
+  font-size: 12px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+  color: #e6edf3;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+.ml-badge {
+  font-weight: 800;
+  color: #58a6ff;
+  letter-spacing: 0.5px;
+}
+
+.ml-prob {
+  font-weight: 700;
+}
+
+.ml-prob.white-prob {
+  color: #3fb950;
+}
+
+.ml-prob.draw-prob {
+  color: #d29922;
+}
+
+.ml-prob.black-prob {
+  color: #f85149;
+}
+
+.ml-model-tag {
+  color: #8b949e;
+  font-size: 11px;
+}
+
+/* ========================================================= */
+/* CE-2 FEATURE 1: BLUNDER & TILT RISK PANEL                 */
+/* ========================================================= */
+.blunder-risk-panel {
+  margin-top: 10px;
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.risk-indicator-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.risk-badge {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: #10b981;
+}
+
+.risk-value-text {
+  font-size: 12px;
+  color: #8b949e;
+}
+
+.risk-value-text b {
+  color: #f0f6fc;
+}
+
+.risk-bar-track {
+  width: 100%;
+  height: 6px;
+  background: #21262d;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.risk-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.35s ease, background-color 0.35s ease;
+}
+
+.risk-advice {
+  font-size: 11px;
+  color: #8b949e;
+  line-height: 1.4;
+  font-style: italic;
+}
+
+/* ========================================================= */
+/* CE-2 FEATURE 2: REPERTOIRE RECOMMENDER                    */
+/* ========================================================= */
+.repertoire-panel, .archetype-panel, .rl-lab-panel, .guess-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.styled-select {
+  width: 100%;
+  padding: 8px 12px;
+  background: #21262d;
+  color: #f0f6fc;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  font-size: 13px;
+  outline: none;
+}
+
+.styled-select:focus {
+  border-color: #58a6ff;
+}
+
+.repertoire-filter-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.filter-group label {
+  display: block;
+  font-size: 11px;
+  color: #8b949e;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.repertoire-cards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.repertoire-card {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.repertoire-card:hover {
+  border-color: #58a6ff;
+  transform: translateY(-1px);
+}
+
+.rep-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.rep-name {
+  font-weight: 700;
+  color: #58a6ff;
+  font-size: 14px;
+}
+
+.rep-eco-pill {
+  background: #1f6feb;
+  color: #fff;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: bold;
+}
+
+.rep-moves {
+  font-family: monospace;
+  font-size: 12px;
+  color: #c9d1d9;
+  background: #0d1117;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.rep-stats-bar {
+  display: flex;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.rep-win-w { background: #3fb950; }
+.rep-win-d { background: #d29922; }
+.rep-win-b { background: #f85149; }
+
+.rep-stats-legend {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #8b949e;
+}
+
+.rep-apriori-metrics {
+  display: flex;
+  gap: 10px;
+  font-size: 11px;
+  color: #a5d6ff;
+  background: rgba(88, 166, 255, 0.08);
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.rep-rationale {
+  font-size: 11px;
+  color: #8b949e;
+  line-height: 1.35;
+}
+
+/* ========================================================= */
+/* CE-2 FEATURE 3: PLAYER STYLE CLUSTERING (K-MEANS)         */
+/* ========================================================= */
+.archetype-hero-card {
+  background: linear-gradient(135deg, #161b22, #0d1117);
+  border: 1px solid #388bfd;
+  border-radius: 10px;
+  padding: 16px;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.archetype-badge-icon {
+  font-size: 28px;
+  margin-bottom: 6px;
+}
+
+.archetype-hero-card h3 {
+  margin: 0;
+  font-size: 18px;
+  color: #58a6ff;
+  font-weight: 800;
+}
+
+.archetype-counterpart {
+  font-size: 12px;
+  color: #79c0ff;
+  margin: 4px 0 10px;
+  font-style: italic;
+}
+
+.archetype-description {
+  font-size: 12px;
+  color: #8b949e;
+  line-height: 1.45;
+  margin: 0 0 12px;
+}
+
+.silhouette-pill {
+  display: inline-block;
+  background: rgba(56, 139, 253, 0.15);
+  border: 1px solid rgba(56, 139, 253, 0.4);
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 11px;
+  color: #c9d1d9;
+}
+
+.radar-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.radar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.radar-label-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #c9d1d9;
+}
+
+.radar-track {
+  width: 100%;
+  height: 6px;
+  background: #21262d;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.radar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #1f6feb, #58a6ff);
+  border-radius: 3px;
+  transition: width 0.4s ease;
+}
+
+.coaching-box {
+  background: rgba(210, 153, 34, 0.1);
+  border: 1px solid rgba(210, 153, 34, 0.3);
+  padding: 10px 14px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #e3b341;
+  line-height: 1.45;
+}
+
+/* ========================================================= */
+/* CE-2 FEATURE 4: RL LAB & Q-LEARNING                       */
+/* ========================================================= */
+.rl-config-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+  background: #0d1117;
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid #21262d;
+  text-align: center;
+}
+
+.rl-param small {
+  display: block;
+  font-size: 10px;
+  color: #8b949e;
+  letter-spacing: 0.5px;
+}
+
+.rl-param strong {
+  font-size: 13px;
+  color: #58a6ff;
+}
+
+.styled-slider {
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: #21262d;
+  outline: none;
+  accent-color: #1f6feb;
+}
+
+.q-table-container {
+  overflow-x: auto;
+  border-radius: 6px;
+  border: 1px solid #30363d;
+}
+
+.q-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.q-table th {
+  background: #161b22;
+  color: #58a6ff;
+  padding: 6px 10px;
+  text-align: left;
+  border-bottom: 1px solid #30363d;
+}
+
+.q-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid #21262d;
+}
+
+.q-table tr:hover td {
+  background: #161b22;
+}
+
+/* ========================================================= */
+/* CE-2 FEATURE 5: GUESS THE MOVE TRAINER                    */
+/* ========================================================= */
+.puzzle-header-card {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  padding: 12px;
+  margin-top: 8px;
+}
+
+.puzzle-header-card h4 {
+  margin: 0 0 4px;
+  color: #58a6ff;
+  font-size: 14px;
+}
+
+.puzzle-players {
+  font-size: 12px;
+  color: #c9d1d9;
+}
+
+.puzzle-event {
+  font-size: 11px;
+  color: #8b949e;
+  margin-top: 2px;
+}
+
+.guess-hint-box {
+  background: rgba(56, 139, 253, 0.1);
+  border: 1px solid rgba(56, 139, 253, 0.3);
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #79c0ff;
+  margin-top: 8px;
+  line-height: 1.4;
+}
+
+.guess-result-box {
+  background: #0d1117;
+  border: 1px solid #21262d;
+  padding: 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.full-width {
+  width: 100%;
+}
+
+.mt-10 {
+  margin-top: 10px;
+}
+
+
+
 
 

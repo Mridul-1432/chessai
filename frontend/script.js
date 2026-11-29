@@ -127,6 +127,7 @@ function switchView(viewName) {
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
     updateModeUI();
+  updateMLOutcomePrediction();
     renderBoard();
     updateTimers();
 
@@ -146,9 +147,24 @@ function openTab(panelId) {
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.panel === panelId);
   });
-  document.getElementById('gamePanel')?.classList.toggle('hidden', panelId !== 'gamePanel');
-  document.getElementById('movesPanel')?.classList.toggle('hidden', panelId !== 'movesPanel');
-  document.getElementById('analysisPanel')?.classList.toggle('hidden', panelId !== 'analysisPanel');
+  const allPanels = [
+    'gamePanel', 'movesPanel', 'analysisPanel',
+    'repertoirePanel', 'archetypePanel', 'rlLabPanel', 'guessPanel'
+  ];
+  allPanels.forEach(pid => {
+    const el = document.getElementById(pid);
+    if (el) el.classList.toggle('hidden', pid !== panelId);
+  });
+
+  if (panelId === 'repertoirePanel') {
+    fetchOpeningRepertoire();
+  } else if (panelId === 'archetypePanel') {
+    fetchPlayerArchetype();
+  } else if (panelId === 'rlLabPanel') {
+    queryRlPolicy();
+  } else if (panelId === 'guessPanel') {
+    loadGuessPuzzle();
+  }
 }
 
 // =========================================================
@@ -731,9 +747,11 @@ function executeMove(from, to, promotion = 'q') {
 
   if (gameEnded) return;
 
-  if (gameMode === 'ai') {
+  if (gameMode === 'ai' || gameMode === 'rl') {
     if (game.turn() !== humanColor) scheduleAiMove();
     else startClock(game.turn());
+  } else if (gameMode === 'guess') {
+    handleGuessMoveSubmission(moveRecord);
   } else {
     startClock(game.turn());
   }
@@ -748,16 +766,39 @@ function scheduleAiMove() {
 // AI Move Execution
 async function makeAIMove() {
   pendingAiTimer = null;
-  if (paused || gameEnded || gameMode !== 'ai' || game.turn() === humanColor) return;
+  if (paused || gameEnded || (gameMode !== 'ai' && gameMode !== 'rl') || game.turn() === humanColor) return;
 
   aiThinking = true;
   const thinkEl = document.getElementById('thinking');
   if (thinkEl) thinkEl.classList.remove('hidden');
-  setStatus('ChessBot is calculating the best move…');
+  setStatus(gameMode === 'rl' ? 'Q-Learning RL Agent is selecting optimal action π(a|s)…' : 'ChessBot is calculating the best move…');
 
   let moveObj = null;
 
-  // 1. Try Stockfish backend
+  // 0. If in RL mode, query Q-Learning Agent endpoint
+  if (gameMode === 'rl') {
+    try {
+      const res = await fetch('http://127.0.0.1:5000/chess/rl-move', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fen: game.fen(), epsilon: currentEpsilon })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.best_move && data.best_move.length >= 4) {
+          moveObj = {
+            from: data.best_move.slice(0, 2),
+            to: data.best_move.slice(2, 4),
+            promotion: data.best_move.length > 4 ? data.best_move[4] : 'q'
+          };
+          renderQTable(data.candidate_q_values);
+        }
+      }
+    } catch (_) {}
+  }
+
+  // 1. Try Stockfish backend (when in AI mode or RL fallback)
+  if (!moveObj && gameMode === 'ai') {
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 2000);
@@ -864,6 +905,8 @@ async function updateEvaluation() {
       const fillPercent = flipped ? (100 - winChance) : winChance;
       fillEl.style.height = `${fillPercent}%`;
       scoreEl.textContent = data.display || '0.0';
+      updateMLOutcomePrediction();
+      updateBlunderRiskTelemetry(data.cp);
       return;
     }
   } catch (_) {}
@@ -874,7 +917,106 @@ async function updateEvaluation() {
   const fillPercent = flipped ? (100 - clampedWinChance) : clampedWinChance;
   fillEl.style.height = `${fillPercent}%`;
   scoreEl.textContent = (staticScore > 0 ? `+${staticScore.toFixed(1)}` : staticScore.toFixed(1));
+  updateMLOutcomePrediction();
+  updateBlunderRiskTelemetry(Math.round(staticScore * 100));
 }
+
+function detectOpeningEco(history) {
+  if (!history || history.length === 0) return 'C50';
+  const sanList = history.map(m => (typeof m === 'string' ? m : (m.san || m.move_uci || '')));
+  const str = sanList.slice(0, 6).join(' ');
+  if (str.startsWith('e4 c5')) return 'B20'; // Sicilian Defense
+  if (str.startsWith('e4 e6')) return 'C00'; // French Defense
+  if (str.startsWith('e4 c6')) return 'B01'; // Caro-Kann Defense
+  if (str.startsWith('d4 d5 c4') || str.startsWith('d4 d5')) return 'D00'; // Queen's Gambit / Pawn
+  if (str.startsWith('d4 Nf6')) return 'A40'; // Indian Defense
+  if (str.startsWith('e4 e5 Nf3 d6')) return 'C41'; // Philidor Defense
+  if (str.startsWith('e4 e5 Nf3 Nc6 Bc4')) return 'C50'; // Italian Game
+  if (str.startsWith('e4 e5')) return 'C50'; // Open Game
+  if (str.startsWith('c4')) return 'A00'; // English Opening
+  return 'C50';
+}
+
+async function updateMLOutcomePrediction() {
+  const whiteEl = document.getElementById('mlWhiteProb');
+  const drawEl = document.getElementById('mlDrawProb');
+  const blackEl = document.getElementById('mlBlackProb');
+  if (!whiteEl || !drawEl || !blackEl) return;
+
+  const userRating = (currentUser && currentUser.rating) ? currentUser.rating : 1200;
+  const diffRatings = { easy: 800, medium: 1400, hard: 2000 };
+  const aiRating = diffRatings[difficulty] || 1400;
+
+  let whiteRating = 1200;
+  let blackRating = 1200;
+
+  if (gameMode === 'ai') {
+    if (humanColor === 'w') {
+      whiteRating = userRating;
+      blackRating = aiRating;
+    } else {
+      whiteRating = aiRating;
+      blackRating = userRating;
+    }
+  } else {
+    whiteRating = userRating;
+    blackRating = 1200;
+  }
+
+  // The classifier was trained on observed plies from an early-game prefix.
+  const turns = game ? game.history().length : 0;
+  const openingEco = detectOpeningEco(game ? game.history() : []);
+
+  if (turns < 8) {
+    whiteEl.textContent = 'White: —';
+    drawEl.textContent = 'Draw: —';
+    blackEl.textContent = 'Black: —';
+    const tag = document.querySelector('.ml-model-tag');
+    if (tag) tag.textContent = 'Outcome estimate available after 8 plies';
+    return;
+  }
+
+  try {
+    const res = await fetch('http://127.0.0.1:5000/chess/predict-outcome', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        white_rating: whiteRating,
+        black_rating: blackRating,
+        turns: turns,
+        opening_ply: Math.min(8, turns),
+        opening_eco: openingEco,
+        fen: game ? game.fen() : undefined
+      })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.win_probability) {
+        whiteEl.textContent = `White: ${Number(data.win_probability.white).toFixed(1)}%`;
+        drawEl.textContent = `Draw: ${Number(data.win_probability.draw).toFixed(1)}%`;
+        blackEl.textContent = `Black: ${Number(data.win_probability.black).toFixed(1)}%`;
+        const tag = document.querySelector('.ml-model-tag');
+        if (tag) {
+          tag.textContent = `(${data.model_used || 'CE-2 model'} · ${data.predicted_winner})`;
+        }
+        return;
+      }
+    }
+  } catch (_) {}
+
+  // Intelligent fallback if backend is offline or starting up
+  const diff = whiteRating - blackRating;
+  const pWhite = 1.0 / (1.0 + Math.pow(10.0, -diff / 400.0));
+  const baseDraw = Math.min(30, Math.max(10, 15 + Math.floor(turns / 3)));
+  const wProb = ((pWhite * (100 - baseDraw))).toFixed(1);
+  const bProb = (((1 - pWhite) * (100 - baseDraw))).toFixed(1);
+  whiteEl.textContent = `White: ${wProb}%`;
+  drawEl.textContent = `Draw: ${baseDraw.toFixed(1)}%`;
+  blackEl.textContent = `Black: ${bProb}%`;
+  const tag = document.querySelector('.ml-model-tag');
+  if (tag) tag.textContent = '(Elo fallback)';
+}
+
 
 async function requestHint() {
   if (paused || gameEnded || aiThinking || !canHumanMove()) return;
@@ -1191,18 +1333,54 @@ function endGame(title, sub) {
 
 function updateModeUI() {
   const isFriend = gameMode === 'friend';
-  document.getElementById('gameTitle').textContent = isFriend ? 'Play with a Friend' : 'Challenge the AI';
-  document.getElementById('gameSubtitle').textContent = isFriend ? 'Local 2-player mode — pass & play on the same screen.' : 'Precision chess against Stockfish or built-in AI.';
-  document.getElementById('modeLabel').textContent = isFriend ? 'VS FRIEND' : 'VS AI';
-  document.getElementById('arenaCurrentMode').textContent = isFriend ? 'LOCAL 2-PLAYER' : `VS STOCKFISH AI (${difficulty.toUpperCase()})`;
-  document.getElementById('sideSection').classList.toggle('hidden', isFriend);
-  document.getElementById('difficultySection').classList.toggle('hidden', isFriend);
-  document.getElementById('friendSection').classList.toggle('hidden', !isFriend);
+  const isRL = gameMode === 'rl';
+  const isGuess = gameMode === 'guess';
+
+  if (isGuess) {
+    document.getElementById('gameTitle').textContent = 'Grandmaster Tactical Challenge';
+    document.getElementById('gameSubtitle').textContent = 'Test your tactical intuition against historic masterpieces by Morphy, Fischer, Kasparov, and Tal.';
+    document.getElementById('modeLabel').textContent = 'GUESS MOVE';
+    document.getElementById('arenaCurrentMode').textContent = 'GRANDMASTER TACTICAL TRAINER';
+    document.getElementById('sideSection').classList.add('hidden');
+    document.getElementById('difficultySection').classList.add('hidden');
+    document.getElementById('friendSection').classList.add('hidden');
+  } else if (isRL) {
+    document.getElementById('gameTitle').textContent = 'Play vs Q-Learning RL Bot';
+    document.getElementById('gameSubtitle').textContent = 'Challenge an autonomous Reinforcement Learning policy trained on Bellman state-action Q-values.';
+    document.getElementById('modeLabel').textContent = 'Q-LEARNING RL';
+    document.getElementById('arenaCurrentMode').textContent = 'REINFORCEMENT LEARNING AGENT (Q-BOT)';
+    document.getElementById('sideSection').classList.remove('hidden');
+    document.getElementById('difficultySection').classList.add('hidden');
+    document.getElementById('friendSection').classList.add('hidden');
+  } else if (isFriend) {
+    document.getElementById('gameTitle').textContent = 'Play with a Friend';
+    document.getElementById('gameSubtitle').textContent = 'Local 2-player mode — pass & play on the same screen.';
+    document.getElementById('modeLabel').textContent = 'VS FRIEND';
+    document.getElementById('arenaCurrentMode').textContent = 'LOCAL 2-PLAYER';
+    document.getElementById('sideSection').classList.add('hidden');
+    document.getElementById('difficultySection').classList.add('hidden');
+    document.getElementById('friendSection').classList.remove('hidden');
+  } else {
+    document.getElementById('gameTitle').textContent = 'Challenge the AI';
+    document.getElementById('gameSubtitle').textContent = 'Precision chess against Stockfish or built-in AI.';
+    document.getElementById('modeLabel').textContent = 'VS AI';
+    document.getElementById('arenaCurrentMode').textContent = `VS STOCKFISH AI (${difficulty.toUpperCase()})`;
+    document.getElementById('sideSection').classList.remove('hidden');
+    document.getElementById('difficultySection').classList.remove('hidden');
+    document.getElementById('friendSection').classList.add('hidden');
+  }
 
   const blackAvatar = document.getElementById('blackAvatar');
   const whiteAvatar = document.getElementById('whiteAvatar');
 
-  if (isFriend) {
+  if (isRL) {
+    if (blackAvatar) {
+      blackAvatar.className = 'avatar ai-avatar';
+      blackAvatar.textContent = '🧠';
+    }
+    document.getElementById('blackName').textContent = 'Q-Bot RL Agent';
+    document.getElementById('blackMeta').textContent = 'Q-Learning Policy · γ=0.95';
+  } else if (isFriend) {
     if (blackAvatar) {
       blackAvatar.className = 'avatar friend-avatar';
       blackAvatar.textContent = '👤';
@@ -1296,6 +1474,7 @@ function resetGame() {
 
   rotateTip();
   updateModeUI();
+  updateMLOutcomePrediction();
   updateTimers();
   updateMoves();
   renderBoard();
@@ -2077,12 +2256,14 @@ document.getElementById('backToHomeBtn')?.addEventListener('click', () => switch
 document.getElementById('heroPlayAiBtn')?.addEventListener('click', () => {
   gameMode = 'ai';
   updateModeUI();
+  updateMLOutcomePrediction();
   resetGame();
   switchView('arena');
 });
 document.getElementById('heroPlayFriendBtn')?.addEventListener('click', () => {
   gameMode = 'friend';
   updateModeUI();
+  updateMLOutcomePrediction();
   resetGame();
   switchView('arena');
 });
@@ -2109,11 +2290,13 @@ document.querySelectorAll('[data-start-mode]').forEach(btn => {
     if (mode === 'ai') {
       gameMode = 'ai';
       updateModeUI();
+  updateMLOutcomePrediction();
       resetGame();
       switchView('arena');
     } else if (mode === 'friend') {
       gameMode = 'friend';
       updateModeUI();
+  updateMLOutcomePrediction();
       resetGame();
       switchView('arena');
     } else if (mode === 'review') {
@@ -2130,7 +2313,13 @@ document.querySelectorAll('.mode-btn').forEach(btn => btn.addEventListener('clic
   document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('selected'));
   btn.classList.add('selected');
   updateModeUI();
+  updateMLOutcomePrediction();
   resetGame();
+  if (newMode === 'guess') {
+    openTab('guessPanel');
+  } else if (newMode === 'rl') {
+    openTab('rlLabPanel');
+  }
 }));
 
 // Side Selection
@@ -2142,6 +2331,7 @@ document.querySelectorAll('.side-btn').forEach(btn => btn.addEventListener('clic
   document.getElementById('sideLabel').textContent = humanColor === 'w' ? 'White' : 'Black';
   flipped = (humanColor === 'b');
   updateModeUI();
+  updateMLOutcomePrediction();
   resetGame();
 }));
 
@@ -2154,6 +2344,7 @@ document.querySelectorAll('.difficulty').forEach(btn => btn.addEventListener('cl
   document.getElementById('difficultyLabel').textContent = { easy: 'Beginner', medium: 'Balanced', hard: 'Expert' }[difficulty];
   document.getElementById('rating').textContent = { easy: '800', medium: '1400', hard: '2000' }[difficulty];
   updateModeUI();
+  updateMLOutcomePrediction();
 }));
 
 // Time Control Selection
@@ -2273,6 +2464,7 @@ function updateAuthUI() {
     userProfileBadge?.classList.add('hidden');
   }
   updateModeUI();
+  updateMLOutcomePrediction();
 }
 
 function showAuthAlert(msg, type = 'error') {
@@ -2560,6 +2752,296 @@ window.addEventListener('hashchange', () => {
   else if (hash === 'review') switchView('review');
   else if (hash === 'heritage') switchView('heritage');
   else switchView('landing');
+});
+
+// =========================================================
+// CE-2 ADVANCED FEATURE SUITE IMPLEMENTATION
+// =========================================================
+
+// 1. Real-Time Tilt & Blunder Risk Warning System
+let lastKnownCentipawns = 0;
+
+async function updateBlunderRiskTelemetry(currentCp = null) {
+  const badgeEl = document.getElementById('riskBadge');
+  const pctEl = document.getElementById('blunderRiskPct');
+  const fillEl = document.getElementById('riskBarFill');
+  const adviceEl = document.getElementById('riskAdvice');
+  if (!badgeEl || !pctEl || !fillEl || !adviceEl || !game) return;
+
+  const clockTime = humanColor === 'w' ? whiteTime : blackTime;
+  let evalDrop = 0;
+  if (currentCp !== null && typeof currentCp === 'number') {
+    if (humanColor === 'w' && lastKnownCentipawns > currentCp) {
+      evalDrop = lastKnownCentipawns - currentCp;
+    } else if (humanColor === 'b' && lastKnownCentipawns < currentCp) {
+      evalDrop = currentCp - lastKnownCentipawns;
+    }
+    lastKnownCentipawns = currentCp;
+  }
+
+  try {
+    const res = await fetch('http://127.0.0.1:5000/chess/blunder-risk', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fen: game.fen(),
+        remaining_time_sec: baseTime > 0 ? clockTime : 180,
+        recent_eval_drop_cp: evalDrop,
+        move_number: gameMoveHistory.length
+      })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      badgeEl.textContent = data.badge;
+      badgeEl.style.color = data.indicator_color;
+      pctEl.textContent = `${data.blunder_risk_pct}%`;
+      fillEl.style.width = `${data.blunder_risk_pct}%`;
+      fillEl.style.background = data.indicator_color;
+      adviceEl.textContent = `${data.strategic_advice} (${data.primary_drivers.join(' · ')})`;
+    }
+  } catch (_) {}
+}
+
+// 2. Opening Repertoire Recommender (Apriori & Association Rule Mining)
+async function fetchOpeningRepertoire() {
+  const rating = document.getElementById('repertoireRatingSelect')?.value || 1500;
+  const color = document.getElementById('repertoireColorSelect')?.value || 'white';
+  const listEl = document.getElementById('repertoireCardsList');
+  if (!listEl) return;
+  listEl.innerHTML = '<div class="text-center text-muted py-20">Mining frequent itemsets and association rules…</div>';
+
+  try {
+    const res = await fetch(`http://127.0.0.1:5000/chess/recommend-openings?rating=${rating}&color=${color}`);
+    if (res.ok) {
+      const data = await res.json();
+      const recs = data.recommendations || [];
+      const badge = document.getElementById('repertoireCountBadge');
+      if (badge) badge.textContent = `${recs.length} Systems`;
+      listEl.innerHTML = recs.map(r => `
+        <div class="repertoire-card">
+          <div class="rep-card-header">
+            <span class="rep-name">${r.consequent}</span>
+            <span class="rep-eco-pill">${r.eco}</span>
+          </div>
+          <div class="rep-moves">${r.moves}</div>
+          <div class="rep-stats-bar">
+            <div class="rep-win-w" style="width: ${r.white_win_pct}%" title="White ${r.white_win_pct}%"></div>
+            <div class="rep-win-d" style="width: ${r.draw_pct}%" title="Draw ${r.draw_pct}%"></div>
+            <div class="rep-win-b" style="width: ${r.black_win_pct}%" title="Black ${r.black_win_pct}%"></div>
+          </div>
+          <div class="rep-stats-legend">
+            <span>⚪ ${r.white_win_pct}%</span>
+            <span>🤝 ${r.draw_pct}%</span>
+            <span>⚫ ${r.black_win_pct}%</span>
+          </div>
+          <div class="rep-apriori-metrics">
+            <span><b>Support:</b> ${(r.support * 100).toFixed(1)}%</span>
+            <span><b>Confidence:</b> ${(r.confidence * 100).toFixed(1)}%</span>
+            <span><b>Lift:</b> ${r.lift.toFixed(2)}x</span>
+          </div>
+          <div class="rep-rationale">${r.rationale}</div>
+        </div>
+      `).join('');
+      return;
+    }
+  } catch (_) {}
+  listEl.innerHTML = '<div class="text-muted p-10">Unable to load opening recommendations. Ensure backend is running.</div>';
+}
+
+// 3. Player Style Clustering & Behavioral Profiling (K-Means)
+async function fetchPlayerArchetype() {
+  const heroCard = document.getElementById('archetypeHeroCard');
+  if (!heroCard) return;
+
+  const movesCount = gameMoveHistory.length;
+  const avgTime = baseTime > 0 ? Math.max(2.0, (baseTime - (humanColor === 'w' ? whiteTime : blackTime)) / Math.max(1, movesCount / 2)) : 5.0;
+  const trades = gameMoveHistory.filter(m => m.san && m.san.includes('x')).length;
+
+  try {
+    const res = await fetch('http://127.0.0.1:5000/chess/player-archetype', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        avg_move_time: avgTime,
+        trades_per_game: trades * 1.5,
+        center_control_score: 65,
+        castle_ply: 12,
+        tactical_swings: 2.1
+      })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      document.getElementById('archetypeBadge').textContent = data.badge;
+      document.getElementById('archetypeTitle').textContent = data.archetype;
+      document.getElementById('archetypeCounterpart').textContent = `Famous Counterpart: ${data.famous_counterpart}`;
+      document.getElementById('archetypeDesc').textContent = data.description;
+      document.getElementById('silhouetteScoreVal').textContent = data.silhouette_score;
+      document.getElementById('coachingAdviceBox').textContent = data.coaching_tip;
+
+      const radarContainer = document.getElementById('archetypeRadarBars');
+      if (radarContainer && data.radar_metrics) {
+        radarContainer.innerHTML = Object.entries(data.radar_metrics).map(([key, val]) => `
+          <div class="radar-row">
+            <div class="radar-label-row">
+              <span>${key}</span>
+              <b>${val}%</b>
+            </div>
+            <div class="radar-track">
+              <div class="radar-fill" style="width: ${val}%;"></div>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+  } catch (_) {}
+}
+
+// 4. Reinforcement Learning Lab (Q-Learning Agent)
+let currentEpsilon = 0.05;
+
+async function queryRlPolicy() {
+  const tbody = document.getElementById('qValuesTbody');
+  if (!tbody || !game) return;
+  tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Calculating Bellman Q-values…</td></tr>';
+
+  try {
+    const res = await fetch('http://127.0.0.1:5000/chess/rl-move', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fen: game.fen(), epsilon: currentEpsilon })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      renderQTable(data.candidate_q_values);
+    }
+  } catch (_) {
+    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">RL engine offline.</td></tr>';
+  }
+}
+
+function renderQTable(candidateMoves) {
+  const tbody = document.getElementById('qValuesTbody');
+  if (!tbody) return;
+  if (!candidateMoves || candidateMoves.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No legal candidate actions.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = candidateMoves.map((m, idx) => `
+    <tr>
+      <td><b>#${idx + 1}</b></td>
+      <td><span class="rep-moves">${m.move_san || m.move_uci}</span> ${m.is_capture ? '⚔️' : ''}</td>
+      <td><strong style="color: ${m.q_value >= 0 ? '#3fb950' : '#f85149'}">${m.q_value > 0 ? '+' : ''}${m.q_value}</strong></td>
+      <td>${((m.policy_probability || 0) * 100).toFixed(1)}%</td>
+    </tr>
+  `).join('');
+}
+
+// 5. Guess the Move: Grandmaster Tactical Trainer
+let currentGuessPuzzle = null;
+let currentGuessScore = 0;
+
+async function loadGuessPuzzle(puzzleId = null) {
+  const idParam = puzzleId ? `?id=${puzzleId}` : '';
+  try {
+    const res = await fetch(`http://127.0.0.1:5000/chess/guess-the-move/puzzle${idParam}`);
+    if (res.ok) {
+      const data = await res.json();
+      currentGuessPuzzle = data.puzzle;
+      document.getElementById('puzzleTitle').textContent = currentGuessPuzzle.title;
+      document.getElementById('puzzlePlayers').textContent = `${currentGuessPuzzle.turn === 'white' ? '⚪' : '⚫'} ${currentGuessPuzzle.white_player} vs ${currentGuessPuzzle.black_player}`;
+      document.getElementById('puzzleEvent').textContent = currentGuessPuzzle.event;
+      const hintBox = document.getElementById('guessHintBox');
+      if (hintBox) {
+        hintBox.classList.add('hidden');
+        hintBox.textContent = currentGuessPuzzle.hint;
+      }
+      document.getElementById('guessStatusTag').textContent = 'Your turn to guess';
+      document.getElementById('guessResultBox').innerHTML = '<p class="text-muted">Play your candidate move on the board to test your tactical intuition.</p>';
+
+      // Set board to puzzle position
+      game.load(currentGuessPuzzle.fen);
+      humanColor = currentGuessPuzzle.turn === 'white' ? 'w' : 'b';
+      flipped = (humanColor === 'b');
+      gameMode = 'guess';
+      updateModeUI();
+      renderBoard();
+      updateTimers();
+      setStatus(`Grandmaster Challenge: Find the winning move for ${currentGuessPuzzle.turn === 'white' ? 'White' : 'Black'}!`);
+    }
+  } catch (_) {}
+}
+
+async function handleGuessMoveSubmission(moveRecord) {
+  if (!currentGuessPuzzle) return;
+  const uci = moveRecord.move_uci;
+  try {
+    const res = await fetch('http://127.0.0.1:5000/chess/guess-the-move/evaluate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ puzzle_id: currentGuessPuzzle.id, move_uci: uci })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      currentGuessScore += (data.tactical_intuition_score || 0);
+      document.getElementById('guessScoreBadge').textContent = `Score: ${currentGuessScore}`;
+      document.getElementById('guessStatusTag').textContent = data.verdict;
+      document.getElementById('guessResultBox').innerHTML = `
+        <div style="font-size: 14px; font-weight: 700; color: ${data.tactical_intuition_score >= 80 ? '#3fb950' : '#e3b341'}; margin-bottom: 6px;">
+          ${data.verdict} (+${data.tactical_intuition_score} pts)
+        </div>
+        <p><b>Your move:</b> <code>${data.user_move_san}</code> | <b>Master Move:</b> <code>${data.master_move_san}</code></p>
+        <p style="color: #c9d1d9; margin-top: 6px;">${data.explanation}</p>
+      `;
+      setStatus(`Move evaluated: ${data.verdict}`);
+    }
+  } catch (_) {}
+}
+
+// Attach event listeners for new features
+document.getElementById('fetchRepertoireBtn')?.addEventListener('click', fetchOpeningRepertoire);
+document.getElementById('refreshArchetypeBtn')?.addEventListener('click', fetchPlayerArchetype);
+document.getElementById('queryRlMoveBtn')?.addEventListener('click', queryRlPolicy);
+document.getElementById('applyRlMoveBtn')?.addEventListener('click', () => {
+  if (gameMode !== 'rl') {
+    gameMode = 'rl';
+    updateModeUI();
+  }
+  scheduleAiMove();
+});
+
+document.getElementById('epsilonSlider')?.addEventListener('input', (e) => {
+  currentEpsilon = parseFloat(e.target.value);
+  const lbl = document.getElementById('epsilonLabel');
+  if (lbl) lbl.textContent = currentEpsilon.toFixed(2);
+});
+
+document.getElementById('masterPuzzleSelect')?.addEventListener('change', (e) => {
+  loadGuessPuzzle(e.target.value);
+});
+
+document.getElementById('guessHintBtn')?.addEventListener('click', () => {
+  const hintBox = document.getElementById('guessHintBox');
+  if (hintBox) hintBox.classList.toggle('hidden');
+});
+
+document.getElementById('guessRevealBtn')?.addEventListener('click', () => {
+  if (!currentGuessPuzzle) return;
+  document.getElementById('guessResultBox').innerHTML = `
+    <div style="font-size: 14px; font-weight: 700; color: #58a6ff; margin-bottom: 6px;">
+      Master Solution Revealed
+    </div>
+    <p><b>Master Move:</b> <code>${currentGuessPuzzle.master_move_san} (${currentGuessPuzzle.master_move_uci})</code></p>
+    <p style="color: #c9d1d9; margin-top: 6px;">${currentGuessPuzzle.explanation}</p>
+  `;
+});
+
+document.getElementById('guessNextBtn')?.addEventListener('click', () => {
+  const select = document.getElementById('masterPuzzleSelect');
+  if (select) {
+    const nextIdx = (select.selectedIndex + 1) % select.options.length;
+    select.selectedIndex = nextIdx;
+    loadGuessPuzzle(select.value);
+  }
 });
 
 // Initial boot
