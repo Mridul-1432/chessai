@@ -516,19 +516,20 @@ function orderMoves(moves) {
   return moves.sort((a, b) => scoreMoveOrder(b) - scoreMoveOrder(a));
 }
 
-function quiescenceSearch(chessGame, alpha, beta, colorSign, qDepth = 2) {
+function quiescenceSearch(chessGame, alpha, beta, colorSign, qDepth = 1, deadline = Infinity) {
   const standPat = colorSign * evaluateBoardStatic(chessGame);
   if (standPat >= beta) return beta;
   if (alpha < standPat) alpha = standPat;
-  if (qDepth <= 0) return alpha;
+  if (qDepth <= 0 || performance.now() > deadline) return alpha;
 
   const captures = orderMoves(
     chessGame.moves({ verbose: true }).filter(m => m.captured || m.promotion)
   );
 
   for (const move of captures) {
+    if (performance.now() > deadline) break;
     chessGame.move(move);
-    const score = -quiescenceSearch(chessGame, -beta, -alpha, -colorSign, qDepth - 1);
+    const score = -quiescenceSearch(chessGame, -beta, -alpha, -colorSign, qDepth - 1, deadline);
     chessGame.undo();
     if (score >= beta) return beta;
     if (score > alpha) alpha = score;
@@ -536,16 +537,15 @@ function quiescenceSearch(chessGame, alpha, beta, colorSign, qDepth = 2) {
   return alpha;
 }
 
-function negamaxSearch(chessGame, depth, alpha, beta, colorSign) {
+function negamaxSearch(chessGame, depth, alpha, beta, colorSign, deadline = Infinity) {
   if (chessGame.in_checkmate()) {
-    // Prefer faster checkmates by adding depth bonus
     return -29000 - depth * 50;
   }
   if (chessGame.in_draw() || chessGame.in_stalemate() || chessGame.in_threefold_repetition()) {
     return 0;
   }
-  if (depth <= 0) {
-    return quiescenceSearch(chessGame, alpha, beta, colorSign, 2);
+  if (depth <= 0 || performance.now() > deadline) {
+    return quiescenceSearch(chessGame, alpha, beta, colorSign, 1, deadline);
   }
 
   const moves = orderMoves(chessGame.moves({ verbose: true }));
@@ -553,22 +553,25 @@ function negamaxSearch(chessGame, depth, alpha, beta, colorSign) {
 
   let best = -Infinity;
   for (const move of moves) {
+    if (performance.now() > deadline) break;
     chessGame.move(move);
-    const score = -negamaxSearch(chessGame, depth - 1, -beta, -alpha, -colorSign);
+    const score = -negamaxSearch(chessGame, depth - 1, -beta, -alpha, -colorSign, deadline);
     chessGame.undo();
     if (score > best) best = score;
     if (score > alpha) alpha = score;
     if (alpha >= beta) break;
   }
-  return best;
+  return best === -Infinity ? colorSign * evaluateBoardStatic(chessGame) : best;
 }
 
-function getSmartFallbackMove(chessGame, level = 'medium') {
+function getSmartFallbackMove(chessGame, level = 'medium', maxMs = null) {
   const moves = orderMoves(chessGame.moves({ verbose: true }));
   if (!moves.length) return null;
 
   const colorSign = chessGame.turn() === 'w' ? 1 : -1;
-  const searchDepth = level === 'hard' ? 3 : level === 'medium' ? 2 : 1;
+  const searchDepth = level === 'hard' ? 2 : level === 'medium' ? 2 : 1;
+  const budgetMs = maxMs ?? (level === 'hard' ? 320 : level === 'medium' ? 180 : 60);
+  const deadline = performance.now() + budgetMs;
 
   const scored = [];
   for (const move of moves) {
@@ -577,7 +580,9 @@ function getSmartFallbackMove(chessGame, level = 'medium') {
       chessGame.undo();
       return move;
     }
-    const score = -negamaxSearch(chessGame, searchDepth - 1, -Infinity, Infinity, -colorSign);
+    const score = performance.now() > deadline
+      ? -colorSign * evaluateBoardStatic(chessGame)
+      : -negamaxSearch(chessGame, searchDepth - 1, -Infinity, Infinity, -colorSign, deadline);
     chessGame.undo();
     scored.push({ move, score });
   }
@@ -588,13 +593,12 @@ function getSmartFallbackMove(chessGame, level = 'medium') {
     const pool = scored.slice(0, Math.min(3, scored.length));
     return pool[Math.floor(Math.random() * pool.length)].move;
   }
-  // Pick randomly among moves tied within 8 centipawns for natural variety
   const topScore = scored[0].score;
   const bestTier = scored.filter(s => topScore - s.score <= 8);
   return bestTier[Math.floor(Math.random() * bestTier.length)].move;
 }
 
-function evaluatePositionLocal(chessGame, depth = 2) {
+function evaluatePositionLocal(chessGame, depth = 1, maxMs = 45) {
   if (chessGame.in_checkmate()) {
     const whiteWins = chessGame.turn() === 'b';
     return {
@@ -607,7 +611,8 @@ function evaluatePositionLocal(chessGame, depth = 2) {
     return { cp: 0, win_chance: 50.0, display: '0.0' };
   }
   const colorSign = chessGame.turn() === 'w' ? 1 : -1;
-  const cp = colorSign * negamaxSearch(chessGame, depth, -Infinity, Infinity, colorSign);
+  const deadline = performance.now() + maxMs;
+  const cp = colorSign * negamaxSearch(chessGame, depth, -Infinity, Infinity, colorSign, deadline);
   const clampedCp = Math.max(-2000, Math.min(2000, cp));
   const winChance = Math.min(99, Math.max(1, 100.0 / (1.0 + Math.pow(10.0, -clampedCp / 400.0))));
   const pawns = cp / 100.0;
@@ -649,7 +654,7 @@ function checkLiveMoveQuality(record) {
   const isWhite = record.color === 'w';
   const delta = isWhite ? (evalAfter - evalBefore) : (evalBefore - evalAfter);
 
-  const smartMove = getSmartFallbackMove(gBefore, 'hard');
+  const smartMove = getSmartFallbackMove(gBefore, 'easy', 25);
   const isBest = smartMove && (smartMove.from === record.move_uci.slice(0, 2) && smartMove.to === record.move_uci.slice(2, 4));
 
   if (record.san.includes('#')) {
@@ -941,8 +946,8 @@ function executeMove(from, to, promotion = 'q') {
 function scheduleAiMove() {
   clearTimeout(pendingAiTimer);
   startClock(game.turn());
-  const delayByLevel = { easy: 700, medium: 1000, hard: 1250 };
-  const delay = (delayByLevel[difficulty] || 1000) + Math.random() * 350;
+  const delayByLevel = { easy: 350, medium: 450, hard: 550 };
+  const delay = (delayByLevel[difficulty] || 450) + Math.random() * 150;
   pendingAiTimer = setTimeout(makeAIMove, delay);
 }
 
@@ -1098,7 +1103,7 @@ async function updateEvaluation() {
   }
 
   // Calibrated local alpha-beta + sigmoid evaluation
-  const localEval = evaluatePositionLocal(game, 2);
+  const localEval = evaluatePositionLocal(game, 1, 45);
   const fillPercent = flipped ? (100 - localEval.win_chance) : localEval.win_chance;
   fillEl.style.height = `${fillPercent}%`;
   scoreEl.textContent = localEval.display;
@@ -1743,7 +1748,7 @@ function analyzeGameClientSide(movesData) {
     const cpl = Math.max(0, Math.min(1000, playerBefore - playerAfter));
 
     const gBefore = new Chess(m.fen_before);
-    const smart = getSmartFallbackMove(gBefore, 'hard');
+    const smart = getSmartFallbackMove(gBefore, 'medium', 30);
     const isBest = smart && (smart.from === m.move_uci.slice(0, 2) && smart.to === m.move_uci.slice(2, 4));
 
     let classification = 'good';
