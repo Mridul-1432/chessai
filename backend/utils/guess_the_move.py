@@ -30,7 +30,7 @@ MASTER_PUZZLES = [
         "fen": "r3r1k1/pp3pbp/1qp1b1p1/2B5/2B1n3/2N2N2/PPP1QPPP/3R1RK1 b - - 0 17",
         "turn": "black",
         "master_move_uci": "e6c4",
-        "master_move_san": "Be6!",
+        "master_move_san": "Bxc4!",
         "acceptable_alternatives": ["b6c5"],
         "hint": "A stunning queen sacrifice! Black leaves the queen en prise on b6 to launch an unstoppable windmill attack.",
         "explanation": "13-year-old Fischer ignored his attacked queen on b6 and captured Byrne's bishop on c4, initiating a legendary windmill discovered-check attack."
@@ -41,13 +41,13 @@ MASTER_PUZZLES = [
         "event": "Wijk aan Zee, 1999",
         "white_player": "Garry Kasparov",
         "black_player": "Veselin Topalov",
-        "fen": "b2r3r/4k1pp/p1q1p3/1pn1P3/3n1P2/3B4/PPP2QPP/R1B2RK1 w - - 0 24",
+        "fen": "b2r3r/k4p1p/p2q1np1/NppP4/3p1Q2/P4PPB/1PP4P/1K1RR3 w - - 0 24",
         "turn": "white",
         "master_move_uci": "d1d4",
         "master_move_san": "Rxd4!",
-        "acceptable_alternatives": ["f2g3"],
+        "acceptable_alternatives": ["f4d4", "f4d6"],
         "hint": "Kasparov executes a brilliant rook sacrifice on d4 to dismantle Black's pawn fortress and drag the king into the open.",
-        "explanation": "24. Rxd4! sacrifices the exchange to blast open lines toward Topalov's king, commencing one of the greatest king-hunts in modern chess history."
+        "explanation": "24. Rxd4! sacrifices the rook to blast open lines toward Topalov's king, commencing one of the greatest king-hunts in modern chess history."
     },
     {
         "id": "tal_sac_1960",

@@ -1,5 +1,19 @@
 const game = new Chess();
 const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+
+// Backend API base URL: uses localhost Flask server in local dev,
+// or an explicitly configured backend URL (window.CHESSBOT_API_BASE / localStorage) in production.
+const API_BASE = (() => {
+  try {
+    const configured = window.CHESSBOT_API_BASE || localStorage.getItem('chess_arena_api_base');
+    if (configured) return configured.replace(/\/+$/, '');
+  } catch (_) {}
+  const host = window.location.hostname;
+  if (host === '127.0.0.1' || host === 'localhost' || host === '') {
+    return 'http://127.0.0.1:5000';
+  }
+  return '';
+})();
 const pieceMap = {
   p: '♟', r: '♜', n: '♞', b: '♝', q: '♛', k: '♚',
   P: '♙', R: '♖', N: '♘', B: '♗', Q: '♕', K: '♔'
@@ -192,8 +206,12 @@ function updateConnectionStatus(isOnline) {
 }
 
 async function checkBackendHealth() {
+  if (!API_BASE) {
+    updateConnectionStatus(false);
+    return;
+  }
   try {
-    const res = await fetch('http://127.0.0.1:5000/health', { method: 'GET' });
+    const res = await fetch(`${API_BASE}/health`, { method: 'GET' });
     if (res.ok) {
       updateConnectionStatus(true);
       return;
@@ -778,7 +796,7 @@ async function makeAIMove() {
   // 0. If in RL mode, query Q-Learning Agent endpoint
   if (gameMode === 'rl') {
     try {
-      const res = await fetch('http://127.0.0.1:5000/chess/rl-move', {
+      const res = await fetch(`${API_BASE}/chess/rl-move`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fen: game.fen(), epsilon: currentEpsilon })
@@ -803,7 +821,7 @@ async function makeAIMove() {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 2000);
 
-    const res = await fetch('http://127.0.0.1:5000/chess/get-move', {
+    const res = await fetch(`${API_BASE}/chess/get-move`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ fen: game.fen(), level: difficulty }),
@@ -824,6 +842,7 @@ async function makeAIMove() {
     }
   } catch (_) {
     updateConnectionStatus(false);
+  }
   }
 
   // 2. Fallback to smart local engine
@@ -894,7 +913,7 @@ async function updateEvaluation() {
   if (!fillEl || !scoreEl) return;
 
   try {
-    const res = await fetch('http://127.0.0.1:5000/chess/evaluate', {
+    const res = await fetch(`${API_BASE}/chess/evaluate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ fen: game.fen(), depth: 10 })
@@ -977,7 +996,7 @@ async function updateMLOutcomePrediction() {
   }
 
   try {
-    const res = await fetch('http://127.0.0.1:5000/chess/predict-outcome', {
+    const res = await fetch(`${API_BASE}/chess/predict-outcome`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1026,7 +1045,7 @@ async function requestHint() {
   let evalText = '';
 
   try {
-    const res = await fetch('http://127.0.0.1:5000/chess/get-hint', {
+    const res = await fetch(`${API_BASE}/chess/get-hint`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ fen: game.fen(), level: 'hard' })
@@ -1222,7 +1241,7 @@ function checkGameStatus() {
 
 function syncUserStatsWithBackend() {
   if (!currentUser || !authToken) return;
-  fetch('http://127.0.0.1:5000/auth/update-stats', {
+  fetch(`${API_BASE}/auth/update-stats`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -1271,7 +1290,7 @@ function saveGameToHistory(gameResult, resultReason) {
     accBlack = humanColor === 'b' ? acc : 100 - acc;
   }
 
-  fetch('http://127.0.0.1:5000/chess/save-game', {
+  fetch(`${API_BASE}/chess/save-game`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -1629,7 +1648,7 @@ async function runGameAnalysis() {
 
   let report = null;
   try {
-    const res = await fetch('http://127.0.0.1:5000/chess/analyze-game', {
+    const res = await fetch(`${API_BASE}/chess/analyze-game`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ moves: gameMoveHistory, depth: 8 })
@@ -2065,7 +2084,7 @@ const SHOWCASE_COLLECTIONS = {
       { fen: '5r1R/6p1/5N1p/8/8/8/1R6/K6k b - - 1 1', label: '1. Rh8+!! (White sacrifices the 1st rook)' },
       { fen: '7k/6p1/5N1p/5B2/8/8/1R6/K7 w - - 0 2', label: '2. Bf5+ Kg8 (Discovered check from elephant/bishop)' },
       { fen: '5r1R/6p1/5N1p/5B2/8/8/8/K6k b - - 1 2', label: '3. Rh8+!! (White sacrifices the 2nd rook!)' },
-      { fen: '7k/6P1/5N1p/5B2/8/8/8/K7 w - - 0 3', label: '4. g7# (Pawn delivers checkmate — Dilaram is saved!)' }
+      { fen: '7k/6P1/5N1p/5B2/8/8/8/K7 b - - 0 3', label: '4. g7# (Pawn delivers checkmate — Dilaram is saved!)' }
     ]
   },
   fischer: {
@@ -2520,7 +2539,7 @@ async function handleSignInSubmit() {
   }
 
   try {
-    const res = await fetch('http://127.0.0.1:5000/auth/login', {
+    const res = await fetch(`${API_BASE}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username_or_email: usernameOrEmail, password })
@@ -2616,7 +2635,7 @@ async function handleSignUpSubmit() {
   }
 
   try {
-    const res = await fetch('http://127.0.0.1:5000/auth/register', {
+    const res = await fetch(`${API_BASE}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -2692,7 +2711,7 @@ function handleLogout() {
 async function verifyAuthSession() {
   if (!authToken) return;
   try {
-    const res = await fetch('http://127.0.0.1:5000/auth/me', {
+    const res = await fetch(`${API_BASE}/auth/me`, {
       headers: { 'Authorization': `Bearer ${authToken}` }
     });
     if (res.ok) {
@@ -2780,7 +2799,7 @@ async function updateBlunderRiskTelemetry(currentCp = null) {
   }
 
   try {
-    const res = await fetch('http://127.0.0.1:5000/chess/blunder-risk', {
+    const res = await fetch(`${API_BASE}/chess/blunder-risk`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -2811,7 +2830,7 @@ async function fetchOpeningRepertoire() {
   listEl.innerHTML = '<div class="text-center text-muted py-20">Mining frequent itemsets and association rules…</div>';
 
   try {
-    const res = await fetch(`http://127.0.0.1:5000/chess/recommend-openings?rating=${rating}&color=${color}`);
+    const res = await fetch(`${API_BASE}/chess/recommend-openings?rating=${rating}&color=${color}`);
     if (res.ok) {
       const data = await res.json();
       const recs = data.recommendations || [];
@@ -2858,7 +2877,7 @@ async function fetchPlayerArchetype() {
   const trades = gameMoveHistory.filter(m => m.san && m.san.includes('x')).length;
 
   try {
-    const res = await fetch('http://127.0.0.1:5000/chess/player-archetype', {
+    const res = await fetch(`${API_BASE}/chess/player-archetype`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -2905,7 +2924,7 @@ async function queryRlPolicy() {
   tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Calculating Bellman Q-values…</td></tr>';
 
   try {
-    const res = await fetch('http://127.0.0.1:5000/chess/rl-move', {
+    const res = await fetch(`${API_BASE}/chess/rl-move`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ fen: game.fen(), epsilon: currentEpsilon })
@@ -2937,64 +2956,225 @@ function renderQTable(candidateMoves) {
 }
 
 // 5. Guess the Move: Grandmaster Tactical Trainer
+const LOCAL_MASTER_PUZZLES = [
+  {
+    id: 'opera_game_1858',
+    title: "Paul Morphy's Opera Game (1858)",
+    event: 'Paris Opera House, 1858',
+    white_player: 'Paul Morphy',
+    black_player: 'Duke Karl & Count Isouard',
+    fen: '4kb1r/p2rqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 16',
+    turn: 'white',
+    master_move_uci: 'd1d7',
+    master_move_san: 'Rxd7!',
+    acceptable_alternatives: ['b5d7'],
+    hint: 'Morphy removes the key defender of the e7 queen and pins with devastating piece coordination.',
+    explanation: "Morphy sacrifices the rook on d7 to annihilate Black's pinned defenders, setting up the famous bishop-and-rook checkmate (Qb8+! followed by Rd8#)."
+  },
+  {
+    id: 'game_of_the_century_1956',
+    title: "Bobby Fischer's Game of the Century (1956)",
+    event: 'Rosenwald Memorial, New York, 1956',
+    white_player: 'Donald Byrne',
+    black_player: 'Bobby Fischer (age 13)',
+    fen: 'r3r1k1/pp3pbp/1qp1b1p1/2B5/2B1n3/2N2N2/PPP1QPPP/3R1RK1 b - - 0 17',
+    turn: 'black',
+    master_move_uci: 'e6c4',
+    master_move_san: 'Bxc4!',
+    acceptable_alternatives: ['b6c5'],
+    hint: 'A stunning queen sacrifice! Black leaves the queen en prise on b6 to launch an unstoppable windmill attack.',
+    explanation: "13-year-old Fischer ignored his attacked queen on b6 and captured Byrne's bishop on c4, initiating a legendary windmill discovered-check attack."
+  },
+  {
+    id: 'kasparov_immortal_1999',
+    title: "Garry Kasparov's Immortal (1999)",
+    event: 'Wijk aan Zee, 1999',
+    white_player: 'Garry Kasparov',
+    black_player: 'Veselin Topalov',
+    fen: 'b2r3r/k4p1p/p2q1np1/NppP4/3p1Q2/P4PPB/1PP4P/1K1RR3 w - - 0 24',
+    turn: 'white',
+    master_move_uci: 'd1d4',
+    master_move_san: 'Rxd4!',
+    acceptable_alternatives: ['f4d4', 'f4d6'],
+    hint: "Kasparov executes a brilliant rook sacrifice on d4 to dismantle Black's pawn fortress and drag the king into the open.",
+    explanation: "24. Rxd4! sacrifices the rook to blast open lines toward Topalov's king, commencing one of the greatest king-hunts in modern chess history."
+  },
+  {
+    id: 'tal_sac_1960',
+    title: "Mikhail Tal's World Championship Attack (1960)",
+    event: 'World Chess Championship Match, Moscow, 1960',
+    white_player: 'Mikhail Botvinnik',
+    black_player: 'Mikhail Tal',
+    fen: 'r1b2rk1/pp1n1ppp/2p1pn2/q2p2B1/2PP4/2PBPN2/P1Q2PPP/2R2RK1 b - - 0 11',
+    turn: 'black',
+    master_move_uci: 'd5c4',
+    master_move_san: 'dxc4',
+    acceptable_alternatives: ['b7b6', 'f8e8'],
+    hint: 'Tal initiates central tension release to accelerate queenside counterplay and activate his minor pieces.',
+    explanation: 'Tal plays dxc4! drawing the White bishop forward to gain vital tempi with subsequent b7-b5 advances.'
+  },
+  {
+    id: 'judit_polgar_queen_sac_2003',
+    title: "Judit Polgar's Kingside Demolition (2003)",
+    event: 'Wijk aan Zee, 2003',
+    white_player: 'Judit Polgar',
+    black_player: 'Ferenc Berkes',
+    fen: 'r1b2rk1/ppqn1ppp/2pbpn2/8/3P4/2NBBN2/PPP1QPPP/R4RK1 w - - 0 12',
+    turn: 'white',
+    master_move_uci: 'e3g5',
+    master_move_san: 'Bg5',
+    acceptable_alternatives: ['c3e4', 'a1d1'],
+    hint: 'Polgar pins the f6 defender to establish menacing battery alignments pointing directly at h7.',
+    explanation: "Bg5 creates immediate structural tension, tying Black's knights to kingside defense and setting up tactical sacrifices on h7."
+  }
+];
+
+function evaluateGuessLocally(puzzle, moveRecord) {
+  const userUci = (moveRecord.move_uci || '').trim().toLowerCase();
+  const masterUci = (puzzle.master_move_uci || '').trim().toLowerCase();
+  const alternatives = (puzzle.acceptable_alternatives || []).map(a => a.toLowerCase());
+
+  let score = 35;
+  let verdict = "Good Attempt, but not the Grandmaster's tactical masterstroke.";
+  if (userUci === masterUci) {
+    score = 100;
+    verdict = 'Brilliant! Exact Grandmaster Move ⭐⭐⭐';
+  } else if (alternatives.includes(userUci)) {
+    score = 80;
+    verdict = 'Strong Grandmaster Alternative! ⭐⭐';
+  }
+
+  return {
+    status: 'success',
+    puzzle_id: puzzle.id,
+    title: puzzle.title,
+    user_move_uci: userUci,
+    user_move_san: moveRecord.san || userUci,
+    master_move_uci: puzzle.master_move_uci,
+    master_move_san: puzzle.master_move_san,
+    tactical_intuition_score: score,
+    verdict,
+    explanation: puzzle.explanation
+  };
+}
+
 let currentGuessPuzzle = null;
 let currentGuessScore = 0;
 
-async function loadGuessPuzzle(puzzleId = null) {
-  const idParam = puzzleId ? `?id=${puzzleId}` : '';
-  try {
-    const res = await fetch(`http://127.0.0.1:5000/chess/guess-the-move/puzzle${idParam}`);
-    if (res.ok) {
-      const data = await res.json();
-      currentGuessPuzzle = data.puzzle;
-      document.getElementById('puzzleTitle').textContent = currentGuessPuzzle.title;
-      document.getElementById('puzzlePlayers').textContent = `${currentGuessPuzzle.turn === 'white' ? '⚪' : '⚫'} ${currentGuessPuzzle.white_player} vs ${currentGuessPuzzle.black_player}`;
-      document.getElementById('puzzleEvent').textContent = currentGuessPuzzle.event;
-      const hintBox = document.getElementById('guessHintBox');
-      if (hintBox) {
-        hintBox.classList.add('hidden');
-        hintBox.textContent = currentGuessPuzzle.hint;
-      }
-      document.getElementById('guessStatusTag').textContent = 'Your turn to guess';
-      document.getElementById('guessResultBox').innerHTML = '<p class="text-muted">Play your candidate move on the board to test your tactical intuition.</p>';
+function applyGuessPuzzleToUI(puzzle) {
+  currentGuessPuzzle = puzzle;
+  const select = document.getElementById('masterPuzzleSelect');
+  if (select && select.value !== puzzle.id) {
+    select.value = puzzle.id;
+  }
+  const titleEl = document.getElementById('puzzleTitle');
+  const playersEl = document.getElementById('puzzlePlayers');
+  const eventEl = document.getElementById('puzzleEvent');
+  const hintBox = document.getElementById('guessHintBox');
+  const statusTag = document.getElementById('guessStatusTag');
+  const resultBox = document.getElementById('guessResultBox');
 
-      // Set board to puzzle position
-      game.load(currentGuessPuzzle.fen);
-      humanColor = currentGuessPuzzle.turn === 'white' ? 'w' : 'b';
-      flipped = (humanColor === 'b');
-      gameMode = 'guess';
-      updateModeUI();
-      renderBoard();
-      updateTimers();
-      setStatus(`Grandmaster Challenge: Find the winning move for ${currentGuessPuzzle.turn === 'white' ? 'White' : 'Black'}!`);
-    }
-  } catch (_) {}
+  if (titleEl) titleEl.textContent = puzzle.title;
+  if (playersEl) playersEl.textContent = `${puzzle.turn === 'white' ? '⚪' : '⚫'} ${puzzle.white_player} vs ${puzzle.black_player}`;
+  if (eventEl) eventEl.textContent = puzzle.event;
+  if (hintBox) {
+    hintBox.classList.add('hidden');
+    hintBox.textContent = puzzle.hint;
+  }
+  if (statusTag) statusTag.textContent = 'Your turn to guess';
+  if (resultBox) {
+    resultBox.innerHTML = '<p class="text-muted">Play your candidate move on the board to test your tactical intuition.</p>';
+  }
+
+  // Reset match state cleanly before loading the famous position
+  clearTimeout(pendingAiTimer);
+  pendingAiTimer = null;
+  stopClock();
+  gameMoveHistory = [];
+  previewMoveIdx = null;
+  selectedSquare = null;
+  lastMove = null;
+  hintMove = null;
+  gameEnded = false;
+  paused = false;
+  aiThinking = false;
+
+  if (!game.load(puzzle.fen)) {
+    setStatus('Could not load puzzle position.');
+    return;
+  }
+  humanColor = puzzle.turn === 'white' ? 'w' : 'b';
+  flipped = (humanColor === 'b');
+  gameMode = 'guess';
+  updateModeUI();
+  renderBoard();
+  updateMoves();
+  updateTimers();
+  setStatus(`Grandmaster Challenge: Find the winning move for ${puzzle.turn === 'white' ? 'White' : 'Black'}!`);
+}
+
+async function loadGuessPuzzle(puzzleId = null) {
+  const select = document.getElementById('masterPuzzleSelect');
+  const targetId = puzzleId || select?.value || LOCAL_MASTER_PUZZLES[0].id;
+  const idParam = targetId ? `?id=${encodeURIComponent(targetId)}` : '';
+
+  let puzzle = null;
+  if (API_BASE) {
+    try {
+      const res = await fetch(`${API_BASE}/chess/guess-the-move/puzzle${idParam}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.puzzle) puzzle = data.puzzle;
+      }
+    } catch (_) {}
+  }
+
+  if (!puzzle) {
+    puzzle = LOCAL_MASTER_PUZZLES.find(p => p.id === targetId) || LOCAL_MASTER_PUZZLES[0];
+  }
+
+  applyGuessPuzzleToUI(puzzle);
 }
 
 async function handleGuessMoveSubmission(moveRecord) {
   if (!currentGuessPuzzle) return;
   const uci = moveRecord.move_uci;
-  try {
-    const res = await fetch('http://127.0.0.1:5000/chess/guess-the-move/evaluate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ puzzle_id: currentGuessPuzzle.id, move_uci: uci })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      currentGuessScore += (data.tactical_intuition_score || 0);
-      document.getElementById('guessScoreBadge').textContent = `Score: ${currentGuessScore}`;
-      document.getElementById('guessStatusTag').textContent = data.verdict;
-      document.getElementById('guessResultBox').innerHTML = `
-        <div style="font-size: 14px; font-weight: 700; color: ${data.tactical_intuition_score >= 80 ? '#3fb950' : '#e3b341'}; margin-bottom: 6px;">
-          ${data.verdict} (+${data.tactical_intuition_score} pts)
-        </div>
-        <p><b>Your move:</b> <code>${data.user_move_san}</code> | <b>Master Move:</b> <code>${data.master_move_san}</code></p>
-        <p style="color: #c9d1d9; margin-top: 6px;">${data.explanation}</p>
-      `;
-      setStatus(`Move evaluated: ${data.verdict}`);
-    }
-  } catch (_) {}
+  let data = null;
+
+  if (API_BASE) {
+    try {
+      const res = await fetch(`${API_BASE}/chess/guess-the-move/evaluate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ puzzle_id: currentGuessPuzzle.id, move_uci: uci })
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json && json.status === 'success') data = json;
+      }
+    } catch (_) {}
+  }
+
+  if (!data) {
+    data = evaluateGuessLocally(currentGuessPuzzle, moveRecord);
+  }
+
+  currentGuessScore += (data.tactical_intuition_score || 0);
+  const scoreBadge = document.getElementById('guessScoreBadge');
+  const statusTag = document.getElementById('guessStatusTag');
+  const resultBox = document.getElementById('guessResultBox');
+  if (scoreBadge) scoreBadge.textContent = `Score: ${currentGuessScore}`;
+  if (statusTag) statusTag.textContent = data.verdict;
+  if (resultBox) {
+    resultBox.innerHTML = `
+      <div style="font-size: 14px; font-weight: 700; color: ${data.tactical_intuition_score >= 80 ? '#3fb950' : '#e3b341'}; margin-bottom: 6px;">
+        ${data.verdict} (+${data.tactical_intuition_score} pts)
+      </div>
+      <p><b>Your move:</b> <code>${data.user_move_san}</code> | <b>Master Move:</b> <code>${data.master_move_san}</code></p>
+      <p style="color: #c9d1d9; margin-top: 6px;">${data.explanation}</p>
+    `;
+  }
+  setStatus(`Move evaluated: ${data.verdict}`);
 }
 
 // Attach event listeners for new features
