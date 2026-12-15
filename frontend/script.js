@@ -30,18 +30,69 @@ const TIPS = [
   'When ahead in material, trade pieces (not pawns) to simplify to a winning endgame.'
 ];
 
-// Fallback AI evaluation tables
+// Fallback AI evaluation tables (White perspective, rank 8 -> rank 1)
 const PIECE_WEIGHTS = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
 const PAWN_PST = [
-  0,  0,  0,  0,  0,  0,  0,  0,
+   0,  0,  0,  0,  0,  0,  0,  0,
   50, 50, 50, 50, 50, 50, 50, 50,
   10, 10, 20, 30, 30, 20, 10, 10,
-   5,  5, 10, 25, 25, 10,  5,  5,
-   0,  0,  0, 20, 20,  0,  0,  0,
+   5,  5, 10, 27, 27, 10,  5,  5,
+   0,  0,  0, 24, 24,  0,  0,  0,
    5, -5,-10,  0,  0,-10, -5,  5,
-   5, 10, 10,-20,-20, 10, 10,  5,
+   5, 10, 10,-22,-22, 10, 10,  5,
    0,  0,  0,  0,  0,  0,  0,  0
 ];
+const KNIGHT_PST = [
+  -50,-40,-30,-30,-30,-30,-40,-50,
+  -40,-20,  0,  0,  0,  0,-20,-40,
+  -30,  0, 10, 15, 15, 10,  0,-30,
+  -30,  5, 15, 20, 20, 15,  5,-30,
+  -30,  0, 15, 20, 20, 15,  0,-30,
+  -30,  5, 10, 15, 15, 10,  5,-30,
+  -40,-20,  0,  5,  5,  0,-20,-40,
+  -50,-40,-30,-30,-30,-30,-40,-50
+];
+const BISHOP_PST = [
+  -20,-10,-10,-10,-10,-10,-10,-20,
+  -10,  0,  0,  0,  0,  0,  0,-10,
+  -10,  0,  5, 10, 10,  5,  0,-10,
+  -10,  5,  5, 10, 10,  5,  5,-10,
+  -10,  0, 10, 10, 10, 10,  0,-10,
+  -10, 10, 10, 10, 10, 10, 10,-10,
+  -10,  5,  0,  0,  0,  0,  5,-10,
+  -20,-10,-10,-10,-10,-10,-10,-20
+];
+const ROOK_PST = [
+   0,  0,  0,  0,  0,  0,  0,  0,
+   5, 10, 10, 10, 10, 10, 10,  5,
+  -5,  0,  0,  0,  0,  0,  0, -5,
+  -5,  0,  0,  0,  0,  0,  0, -5,
+  -5,  0,  0,  0,  0,  0,  0, -5,
+  -5,  0,  0,  0,  0,  0,  0, -5,
+  -5,  0,  0,  0,  0,  0,  0, -5,
+   0,  0,  0,  5,  5,  0,  0,  0
+];
+const QUEEN_PST = [
+  -20,-10,-10, -5, -5,-10,-10,-20,
+  -10,  0,  0,  0,  0,  0,  0,-10,
+  -10,  0,  5,  5,  5,  5,  0,-10,
+   -5,  0,  5,  5,  5,  5,  0, -5,
+    0,  0,  5,  5,  5,  5,  0, -5,
+  -10,  5,  5,  5,  5,  5,  0,-10,
+  -10,  0,  5,  0,  0,  0,  0,-10,
+  -20,-10,-10, -5, -5,-10,-10,-20
+];
+const KING_MID_PST = [
+  -30,-40,-40,-50,-50,-40,-40,-30,
+  -30,-40,-40,-50,-50,-40,-40,-30,
+  -30,-40,-40,-50,-50,-40,-40,-30,
+  -30,-40,-40,-50,-50,-40,-40,-30,
+  -20,-30,-30,-40,-40,-30,-30,-20,
+  -10,-20,-20,-20,-20,-20,-20,-10,
+   20, 20,  0,  0,  0,  0, 20, 20,
+   20, 30, 10,  0,  0, 10, 30, 20
+];
+const PIECE_PSTS = { p: PAWN_PST, n: KNIGHT_PST, b: BISHOP_PST, r: ROOK_PST, q: QUEEN_PST, k: KING_MID_PST };
 
 let baseTime = 300;
 let whiteTime = 300;
@@ -178,6 +229,12 @@ function openTab(panelId) {
     queryRlPolicy();
   } else if (panelId === 'guessPanel') {
     loadGuessPuzzle();
+  } else if (panelId === 'analysisPanel') {
+    if (currentAnalysisReport) {
+      requestAnimationFrame(() => drawAdvantageGraph(currentAnalysisReport));
+    } else if (gameMoveHistory.length > 0) {
+      requestAnimationFrame(() => runGameAnalysis());
+    }
   }
 }
 
@@ -234,9 +291,13 @@ function saveStats() {
   updateStatsUI();
 }
 
+let lastClockTick = null;
+let activeClockColor = null;
+
 function formatTime(seconds) {
   if (baseTime === 0) return '∞';
-  return `${String(Math.max(0, Math.floor(seconds / 60))).padStart(2, '0')}:${String(Math.max(0, seconds % 60)).padStart(2, '0')}`;
+  const whole = Math.max(0, Math.ceil(seconds));
+  return `${String(Math.floor(whole / 60)).padStart(2, '0')}:${String(whole % 60).padStart(2, '0')}`;
 }
 
 function updateTimers() {
@@ -246,22 +307,47 @@ function updateTimers() {
   document.getElementById('black-timer').classList.toggle('active-clock', !gameEnded && game.turn() === 'b' && baseTime > 0);
 }
 
+function flushActiveClock() {
+  if (lastClockTick === null || !activeClockColor || paused || gameEnded || baseTime === 0) {
+    lastClockTick = performance.now();
+    return;
+  }
+  const now = performance.now();
+  const elapsedSec = (now - lastClockTick) / 1000;
+  lastClockTick = now;
+  if (activeClockColor === 'w') whiteTime = Math.max(0, whiteTime - elapsedSec);
+  else blackTime = Math.max(0, blackTime - elapsedSec);
+}
+
 function stopClock() {
+  flushActiveClock();
   clearInterval(timerInterval);
   timerInterval = null;
+  lastClockTick = null;
+  activeClockColor = null;
 }
 
 function startClock(color = game.turn()) {
   stopClock();
-  if (gameEnded || paused || baseTime === 0) return;
+  if (gameEnded || paused || baseTime === 0) {
+    updateTimers();
+    return;
+  }
+  activeClockColor = color;
+  lastClockTick = performance.now();
+  updateTimers();
   timerInterval = setInterval(() => {
     if (paused || gameEnded) return;
-    if (color === 'w') whiteTime -= 1;
-    else blackTime -= 1;
+    flushActiveClock();
     updateTimers();
-    if (whiteTime <= 0) endGame('Black wins on time!', 'White ran out of time.');
-    if (blackTime <= 0) endGame('White wins on time!', 'Black ran out of time.');
-  }, 1000);
+    if (whiteTime <= 0) {
+      stopClock();
+      endGame('Black wins on time!', 'White ran out of time.');
+    } else if (blackTime <= 0) {
+      stopClock();
+      endGame('White wins on time!', 'Black ran out of time.');
+    }
+  }, 200);
 }
 
 function setStatus(text) {
@@ -379,79 +465,156 @@ function findKingSquare(color, targetGame = game) {
   return null;
 }
 
-// Built-in Chess Static Evaluator
+// Built-in Chess Static Evaluator (White perspective in centipawns)
 function evaluateBoardStatic(chessGame) {
+  if (chessGame.in_checkmate()) {
+    return chessGame.turn() === 'w' ? -29000 : 29000;
+  }
+  if (chessGame.in_draw() || chessGame.in_stalemate() || chessGame.in_threefold_repetition()) {
+    return 0;
+  }
+
   let total = 0;
+  let wBishops = 0;
+  let bBishops = 0;
   const board = chessGame.board();
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
       const piece = board[r][c];
       if (!piece) continue;
       let val = PIECE_WEIGHTS[piece.type] || 0;
-      if (piece.type === 'p') {
-        const sqIdx = piece.color === 'w' ? (7 - r) * 8 + c : r * 8 + c;
-        val += PAWN_PST[sqIdx] || 0;
+      const pst = PIECE_PSTS[piece.type];
+      if (pst) {
+        // board[0] is rank 8, board[7] is rank 1
+        const sqIdx = piece.color === 'w' ? r * 8 + c : (7 - r) * 8 + c;
+        val += pst[sqIdx] || 0;
+      }
+      if (piece.type === 'b') {
+        if (piece.color === 'w') wBishops++;
+        else bBishops++;
       }
       total += piece.color === 'w' ? val : -val;
     }
   }
+  if (wBishops >= 2) total += 30;
+  if (bBishops >= 2) total -= 30;
   return total;
 }
 
-function getSmartFallbackMove(chessGame, level = 'medium') {
-  const moves = chessGame.moves({ verbose: true });
-  if (!moves.length) return null;
+function scoreMoveOrder(m) {
+  let score = 0;
+  if (m.captured) {
+    score += 10 * (PIECE_WEIGHTS[m.captured] || 100) - (PIECE_WEIGHTS[m.piece] || 100) + 1000;
+  }
+  if (m.promotion) score += (PIECE_WEIGHTS[m.promotion] || 900) + 900;
+  if (m.san && m.san.includes('+')) score += 250;
+  if (m.san && (m.san === 'O-O' || m.san === 'O-O-O')) score += 120;
+  return score;
+}
 
-  if (level === 'easy') {
-    const captures = moves.filter(m => m.captured);
-    if (captures.length && Math.random() < 0.6) {
-      return captures[Math.floor(Math.random() * captures.length)];
-    }
-    return moves[Math.floor(Math.random() * moves.length)];
+function orderMoves(moves) {
+  return moves.sort((a, b) => scoreMoveOrder(b) - scoreMoveOrder(a));
+}
+
+function quiescenceSearch(chessGame, alpha, beta, colorSign, qDepth = 2) {
+  const standPat = colorSign * evaluateBoardStatic(chessGame);
+  if (standPat >= beta) return beta;
+  if (alpha < standPat) alpha = standPat;
+  if (qDepth <= 0) return alpha;
+
+  const captures = orderMoves(
+    chessGame.moves({ verbose: true }).filter(m => m.captured || m.promotion)
+  );
+
+  for (const move of captures) {
+    chessGame.move(move);
+    const score = -quiescenceSearch(chessGame, -beta, -alpha, -colorSign, qDepth - 1);
+    chessGame.undo();
+    if (score >= beta) return beta;
+    if (score > alpha) alpha = score;
+  }
+  return alpha;
+}
+
+function negamaxSearch(chessGame, depth, alpha, beta, colorSign) {
+  if (chessGame.in_checkmate()) {
+    // Prefer faster checkmates by adding depth bonus
+    return -29000 - depth * 50;
+  }
+  if (chessGame.in_draw() || chessGame.in_stalemate() || chessGame.in_threefold_repetition()) {
+    return 0;
+  }
+  if (depth <= 0) {
+    return quiescenceSearch(chessGame, alpha, beta, colorSign, 2);
   }
 
-  const turn = chessGame.turn();
-  const isMax = (turn === 'w');
-  let bestMove = null;
-  let bestVal = isMax ? -Infinity : Infinity;
+  const moves = orderMoves(chessGame.moves({ verbose: true }));
+  if (!moves.length) return colorSign * evaluateBoardStatic(chessGame);
 
-  const shuffled = [...moves].sort(() => Math.random() - 0.5);
+  let best = -Infinity;
+  for (const move of moves) {
+    chessGame.move(move);
+    const score = -negamaxSearch(chessGame, depth - 1, -beta, -alpha, -colorSign);
+    chessGame.undo();
+    if (score > best) best = score;
+    if (score > alpha) alpha = score;
+    if (alpha >= beta) break;
+  }
+  return best;
+}
 
-  for (const move of shuffled) {
+function getSmartFallbackMove(chessGame, level = 'medium') {
+  const moves = orderMoves(chessGame.moves({ verbose: true }));
+  if (!moves.length) return null;
+
+  const colorSign = chessGame.turn() === 'w' ? 1 : -1;
+  const searchDepth = level === 'hard' ? 3 : level === 'medium' ? 2 : 1;
+
+  const scored = [];
+  for (const move of moves) {
     chessGame.move(move);
     if (chessGame.in_checkmate()) {
       chessGame.undo();
       return move;
     }
-    let val = evaluateBoardStatic(chessGame);
-    if (level === 'hard') {
-      const oppMoves = chessGame.moves({ verbose: true });
-      let worstOpp = isMax ? Infinity : -Infinity;
-      for (const oppMove of oppMoves) {
-        chessGame.move(oppMove);
-        const oppVal = evaluateBoardStatic(chessGame);
-        if (isMax && oppVal < worstOpp) worstOpp = oppVal;
-        if (!isMax && oppVal > worstOpp) worstOpp = oppVal;
-        chessGame.undo();
-      }
-      if (oppMoves.length) val = worstOpp;
-    }
+    const score = -negamaxSearch(chessGame, searchDepth - 1, -Infinity, Infinity, -colorSign);
     chessGame.undo();
-
-    if (isMax) {
-      if (val > bestVal) {
-        bestVal = val;
-        bestMove = move;
-      }
-    } else {
-      if (val < bestVal) {
-        bestVal = val;
-        bestMove = move;
-      }
-    }
+    scored.push({ move, score });
   }
 
-  return bestMove || moves[0];
+  scored.sort((a, b) => b.score - a.score);
+
+  if (level === 'easy') {
+    const pool = scored.slice(0, Math.min(3, scored.length));
+    return pool[Math.floor(Math.random() * pool.length)].move;
+  }
+  // Pick randomly among moves tied within 8 centipawns for natural variety
+  const topScore = scored[0].score;
+  const bestTier = scored.filter(s => topScore - s.score <= 8);
+  return bestTier[Math.floor(Math.random() * bestTier.length)].move;
+}
+
+function evaluatePositionLocal(chessGame, depth = 2) {
+  if (chessGame.in_checkmate()) {
+    const whiteWins = chessGame.turn() === 'b';
+    return {
+      cp: whiteWins ? 29000 : -29000,
+      win_chance: whiteWins ? 99.5 : 0.5,
+      display: whiteWins ? '+M' : '-M'
+    };
+  }
+  if (chessGame.in_draw() || chessGame.in_stalemate() || chessGame.in_threefold_repetition()) {
+    return { cp: 0, win_chance: 50.0, display: '0.0' };
+  }
+  const colorSign = chessGame.turn() === 'w' ? 1 : -1;
+  const cp = colorSign * negamaxSearch(chessGame, depth, -Infinity, Infinity, colorSign);
+  const clampedCp = Math.max(-2000, Math.min(2000, cp));
+  const winChance = Math.min(99, Math.max(1, 100.0 / (1.0 + Math.pow(10.0, -clampedCp / 400.0))));
+  const pawns = cp / 100.0;
+  const display = Math.abs(cp) >= 20000
+    ? (cp > 0 ? '+M' : '-M')
+    : (pawns > 0 ? `+${pawns.toFixed(1)}` : pawns.toFixed(1));
+  return { cp, win_chance: winChance, display };
 }
 
 // =========================================================
@@ -778,7 +941,9 @@ function executeMove(from, to, promotion = 'q') {
 function scheduleAiMove() {
   clearTimeout(pendingAiTimer);
   startClock(game.turn());
-  pendingAiTimer = setTimeout(makeAIMove, 300 + Math.random() * 350);
+  const delayByLevel = { easy: 700, medium: 1000, hard: 1250 };
+  const delay = (delayByLevel[difficulty] || 1000) + Math.random() * 350;
+  pendingAiTimer = setTimeout(makeAIMove, delay);
 }
 
 // AI Move Execution
@@ -794,7 +959,7 @@ async function makeAIMove() {
   let moveObj = null;
 
   // 0. If in RL mode, query Q-Learning Agent endpoint
-  if (gameMode === 'rl') {
+  if (gameMode === 'rl' && API_BASE) {
     try {
       const res = await fetch(`${API_BASE}/chess/rl-move`, {
         method: 'POST',
@@ -815,8 +980,8 @@ async function makeAIMove() {
     } catch (_) {}
   }
 
-  // 1. Try Stockfish backend (when in AI mode or RL fallback)
-  if (!moveObj && gameMode === 'ai') {
+  // 1. Try Stockfish backend (when in AI mode and API_BASE is configured)
+  if (!moveObj && gameMode === 'ai' && API_BASE) {
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 2000);
@@ -912,32 +1077,33 @@ async function updateEvaluation() {
   const scoreEl = document.getElementById('evalScore');
   if (!fillEl || !scoreEl) return;
 
-  try {
-    const res = await fetch(`${API_BASE}/chess/evaluate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fen: game.fen(), depth: 10 })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      let winChance = data.white_win_chance ?? 50.0;
-      const fillPercent = flipped ? (100 - winChance) : winChance;
-      fillEl.style.height = `${fillPercent}%`;
-      scoreEl.textContent = data.display || '0.0';
-      updateMLOutcomePrediction();
-      updateBlunderRiskTelemetry(data.cp);
-      return;
-    }
-  } catch (_) {}
+  if (API_BASE) {
+    try {
+      const res = await fetch(`${API_BASE}/chess/evaluate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fen: game.fen(), depth: 10 })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const winChance = data.white_win_chance ?? 50.0;
+        const fillPercent = flipped ? (100 - winChance) : winChance;
+        fillEl.style.height = `${fillPercent}%`;
+        scoreEl.textContent = data.display || '0.0';
+        updateMLOutcomePrediction(data.cp);
+        updateBlunderRiskTelemetry(data.cp);
+        return;
+      }
+    } catch (_) {}
+  }
 
-  // Local evaluation approximation
-  const staticScore = evaluateBoardStatic(game) / 100.0;
-  const clampedWinChance = Math.min(95, Math.max(5, 50 + staticScore * 10));
-  const fillPercent = flipped ? (100 - clampedWinChance) : clampedWinChance;
+  // Calibrated local alpha-beta + sigmoid evaluation
+  const localEval = evaluatePositionLocal(game, 2);
+  const fillPercent = flipped ? (100 - localEval.win_chance) : localEval.win_chance;
   fillEl.style.height = `${fillPercent}%`;
-  scoreEl.textContent = (staticScore > 0 ? `+${staticScore.toFixed(1)}` : staticScore.toFixed(1));
-  updateMLOutcomePrediction();
-  updateBlunderRiskTelemetry(Math.round(staticScore * 100));
+  scoreEl.textContent = localEval.display;
+  updateMLOutcomePrediction(localEval.cp);
+  updateBlunderRiskTelemetry(localEval.cp);
 }
 
 function detectOpeningEco(history) {
@@ -956,15 +1122,15 @@ function detectOpeningEco(history) {
   return 'C50';
 }
 
-async function updateMLOutcomePrediction() {
+async function updateMLOutcomePrediction(knownCp = null) {
   const whiteEl = document.getElementById('mlWhiteProb');
   const drawEl = document.getElementById('mlDrawProb');
   const blackEl = document.getElementById('mlBlackProb');
   if (!whiteEl || !drawEl || !blackEl) return;
 
   const userRating = (currentUser && currentUser.rating) ? currentUser.rating : 1200;
-  const diffRatings = { easy: 800, medium: 1400, hard: 2000 };
-  const aiRating = diffRatings[difficulty] || 1400;
+  const diffRatings = { easy: 900, medium: 1450, hard: 1950 };
+  const aiRating = diffRatings[difficulty] || 1450;
 
   let whiteRating = 1200;
   let blackRating = 1200;
@@ -982,58 +1148,79 @@ async function updateMLOutcomePrediction() {
     blackRating = 1200;
   }
 
-  // The classifier was trained on observed plies from an early-game prefix.
   const turns = game ? game.history().length : 0;
   const openingEco = detectOpeningEco(game ? game.history() : []);
 
-  if (turns < 8) {
-    whiteEl.textContent = 'White: —';
-    drawEl.textContent = 'Draw: —';
-    blackEl.textContent = 'Black: —';
-    const tag = document.querySelector('.ml-model-tag');
-    if (tag) tag.textContent = 'Outcome estimate available after 8 plies';
+  if (turns >= 8 && API_BASE) {
+    try {
+      const res = await fetch(`${API_BASE}/chess/predict-outcome`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          white_rating: whiteRating,
+          black_rating: blackRating,
+          turns: turns,
+          opening_ply: Math.min(8, turns),
+          opening_eco: openingEco,
+          fen: game ? game.fen() : undefined
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.win_probability) {
+          whiteEl.textContent = `White: ${Number(data.win_probability.white).toFixed(1)}%`;
+          drawEl.textContent = `Draw: ${Number(data.win_probability.draw).toFixed(1)}%`;
+          blackEl.textContent = `Black: ${Number(data.win_probability.black).toFixed(1)}%`;
+          const tag = document.querySelector('.ml-model-tag');
+          if (tag) {
+            tag.textContent = `(${data.model_used || 'CE-2 model'} · ${data.predicted_winner})`;
+          }
+          return;
+        }
+      }
+    } catch (_) {}
+  }
+
+  // Position-aware local outcome predictor (combines live tactical eval + Elo prior)
+  const cp = typeof knownCp === 'number' ? knownCp : evaluatePositionLocal(game, 2).cp;
+  const tag = document.querySelector('.ml-model-tag');
+
+  if (game.in_checkmate()) {
+    const whiteWon = game.turn() === 'b';
+    whiteEl.textContent = `White: ${whiteWon ? '100.0' : '0.0'}%`;
+    drawEl.textContent = 'Draw: 0.0%';
+    blackEl.textContent = `Black: ${whiteWon ? '0.0' : '100.0'}%`;
+    if (tag) tag.textContent = `(Checkmate · ${whiteWon ? 'White' : 'Black'} wins)`;
+    return;
+  }
+  if (game.in_draw() || game.in_stalemate() || game.in_threefold_repetition()) {
+    whiteEl.textContent = 'White: 0.0%';
+    drawEl.textContent = 'Draw: 100.0%';
+    blackEl.textContent = 'Black: 0.0%';
+    if (tag) tag.textContent = '(Draw)';
     return;
   }
 
-  try {
-    const res = await fetch(`${API_BASE}/chess/predict-outcome`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        white_rating: whiteRating,
-        black_rating: blackRating,
-        turns: turns,
-        opening_ply: Math.min(8, turns),
-        opening_eco: openingEco,
-        fen: game ? game.fen() : undefined
-      })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.win_probability) {
-        whiteEl.textContent = `White: ${Number(data.win_probability.white).toFixed(1)}%`;
-        drawEl.textContent = `Draw: ${Number(data.win_probability.draw).toFixed(1)}%`;
-        blackEl.textContent = `Black: ${Number(data.win_probability.black).toFixed(1)}%`;
-        const tag = document.querySelector('.ml-model-tag');
-        if (tag) {
-          tag.textContent = `(${data.model_used || 'CE-2 model'} · ${data.predicted_winner})`;
-        }
-        return;
-      }
-    }
-  } catch (_) {}
+  // Blend position centipawn sigmoid (80% weight) with Elo prior (20% weight)
+  const clampedCp = Math.max(-2000, Math.min(2000, cp));
+  const posWhiteScore = 1.0 / (1.0 + Math.pow(10.0, -clampedCp / 400.0));
+  const eloWhiteScore = 1.0 / (1.0 + Math.pow(10.0, -(whiteRating - blackRating) / 400.0));
+  const blendedScore = turns === 0 ? eloWhiteScore : (0.82 * posWhiteScore + 0.18 * eloWhiteScore);
 
-  // Intelligent fallback if backend is offline or starting up
-  const diff = whiteRating - blackRating;
-  const pWhite = 1.0 / (1.0 + Math.pow(10.0, -diff / 400.0));
-  const baseDraw = Math.min(30, Math.max(10, 15 + Math.floor(turns / 3)));
-  const wProb = ((pWhite * (100 - baseDraw))).toFixed(1);
-  const bProb = (((1 - pWhite) * (100 - baseDraw))).toFixed(1);
-  whiteEl.textContent = `White: ${wProb}%`;
-  drawEl.textContent = `Draw: ${baseDraw.toFixed(1)}%`;
-  blackEl.textContent = `Black: ${bProb}%`;
-  const tag = document.querySelector('.ml-model-tag');
-  if (tag) tag.textContent = '(Elo fallback)';
+  // Draw probability peaks (~26%) when position is balanced and shrinks as advantage grows
+  const absCp = Math.abs(clampedCp);
+  const drawPct = Math.max(2.0, Math.min(28.0, 26.0 * Math.exp(-absCp / 320.0)));
+  const decisivePool = 100.0 - drawPct;
+  const wPct = blendedScore * decisivePool;
+  const bPct = (1.0 - blendedScore) * decisivePool;
+
+  whiteEl.textContent = `White: ${wPct.toFixed(1)}%`;
+  drawEl.textContent = `Draw: ${drawPct.toFixed(1)}%`;
+  blackEl.textContent = `Black: ${bPct.toFixed(1)}%`;
+  if (tag) {
+    const favored = wPct > bPct + 3 ? 'White favored' : bPct > wPct + 3 ? 'Black favored' : 'Balanced';
+    tag.textContent = `(Position-aware · ${favored})`;
+  }
 }
 
 
@@ -1528,20 +1715,12 @@ function analyzeGameClientSide(movesData) {
 
   const posEvals = [];
   const startG = new Chess(movesData[0].fen_before);
-  posEvals.push({
-    cp: evaluateBoardStatic(startG),
-    display: (evaluateBoardStatic(startG) / 100.0).toFixed(1),
-    win_chance: Math.min(99, Math.max(1, Math.round(100.0 / (1.0 + Math.pow(10.0, -evaluateBoardStatic(startG) / 400.0)))))
-  });
+  const startEval = evaluatePositionLocal(startG, 1);
+  posEvals.push(startEval);
 
   for (const m of movesData) {
     const g = new Chess(m.fen_after);
-    const val = evaluateBoardStatic(g);
-    posEvals.push({
-      cp: val,
-      display: (val / 100.0).toFixed(1),
-      win_chance: Math.min(99, Math.max(1, Math.round(100.0 / (1.0 + Math.pow(10.0, -val / 400.0)))))
-    });
+    posEvals.push(evaluatePositionLocal(g, 1));
   }
 
   const analyzedMoves = [];
@@ -1644,20 +1823,26 @@ async function runGameAnalysis() {
 
   const runBtn = document.getElementById('runAnalysisBtn');
   if (runBtn) runBtn.disabled = true;
-  document.getElementById('analysisStatus').textContent = 'Analyzing match with Stockfish engine…';
+  document.getElementById('analysisStatus').textContent = API_BASE
+    ? 'Analyzing match with Stockfish engine…'
+    : 'Analyzing match with local tactical engine…';
 
   let report = null;
-  try {
-    const res = await fetch(`${API_BASE}/chess/analyze-game`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ moves: gameMoveHistory, depth: 8 })
-    });
-    if (res.ok) {
-      report = await res.json();
+  let usedBackend = false;
+  if (API_BASE) {
+    try {
+      const res = await fetch(`${API_BASE}/chess/analyze-game`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ moves: gameMoveHistory, depth: 8 })
+      });
+      if (res.ok) {
+        report = await res.json();
+        usedBackend = !!(report && report.moves && report.moves.length);
+      }
+    } catch (e) {
+      console.warn('Backend analyze unavailable, running local analysis:', e);
     }
-  } catch (e) {
-    console.warn('Backend analyze unavailable, running local analysis:', e);
   }
 
   if (!report || !report.moves || !report.moves.length) {
@@ -1666,11 +1851,11 @@ async function runGameAnalysis() {
 
   currentAnalysisReport = report;
   displayAnalysisReport(report);
-  drawAdvantageGraph(report);
+  requestAnimationFrame(() => drawAdvantageGraph(report));
   populateHighlights(report);
 
   if (runBtn) runBtn.disabled = false;
-  document.getElementById('analysisStatus').textContent = `Analysis complete: ${report.moves.length} moves evaluated.`;
+  document.getElementById('analysisStatus').textContent = `Analysis complete (${usedBackend ? 'Stockfish' : 'Local Engine'}): ${report.moves.length} moves evaluated.`;
 }
 
 function displayAnalysisReport(report) {
@@ -1705,20 +1890,37 @@ function displayAnalysisReport(report) {
 // =========================================================
 // INTERACTIVE ADVANTAGE & MOVE QUALITY GRAPH
 // =========================================================
+function updateGraphLegend() {
+  const legendEl = document.querySelector('#analysisPanel .graph-legend');
+  if (!legendEl) return;
+  let whiteLabel = 'White';
+  let blackLabel = 'Black';
+  if (gameMode === 'ai' || gameMode === 'rl') {
+    const botLabel = gameMode === 'rl' ? 'Q-Bot RL' : 'ChessBot AI';
+    whiteLabel = humanColor === 'w' ? 'You (White)' : `${botLabel} (White)`;
+    blackLabel = humanColor === 'b' ? 'You (Black)' : `${botLabel} (Black)`;
+  }
+  legendEl.innerHTML = `
+    <span class="legend-item"><i class="dot" style="background:#38bdf8"></i> ${whiteLabel}</span>
+    <span class="legend-item"><i class="dot" style="background:#c084fc"></i> ${blackLabel}</span>
+  `;
+}
+
 function drawAdvantageGraph(report) {
   const canvas = document.getElementById('analysisCanvas');
   if (!canvas || !report || !report.moves) return;
 
+  updateGraphLegend();
+
   const ctx = canvas.getContext('2d');
   const dpr = window.devicePixelRatio || 1;
   const rect = canvas.getBoundingClientRect();
+  const w = rect.width > 10 ? rect.width : (canvas.parentElement?.clientWidth || Number(canvas.getAttribute('width')) || 460);
+  const h = rect.height > 10 ? rect.height : (Number(canvas.getAttribute('height')) || 200);
 
-  canvas.width = rect.width * dpr;
-  canvas.height = rect.height * dpr;
-  ctx.scale(dpr, dpr);
-
-  const w = rect.width;
-  const h = rect.height;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
   const moves = report.moves;
@@ -1727,7 +1929,7 @@ function drawAdvantageGraph(report) {
   // Compute centipawn points (clamp between -800 and +800 for smooth visualization)
   const evals = [0]; // starting position equality
   moves.forEach(m => {
-    let cp = m.eval_cp ?? 0;
+    const cp = m.eval_cp ?? 0;
     evals.push(Math.max(-800, Math.min(800, cp)));
   });
 
@@ -1748,13 +1950,11 @@ function drawAdvantageGraph(report) {
   // Calculate coordinates
   const coords = evals.map((val, idx) => {
     const x = 15 + idx * stepX;
-    // val > 0 is White advantage (drawn higher, smaller Y)
-    // val < 0 is Black advantage (drawn lower, larger Y)
     const y = midY - (val / 800) * (midY - 18);
     return { x, y, val, idx };
   });
 
-  // 2. Draw Area Fills (White Advantage Cyan Gradient above, Black Advantage Purple below)
+  // 2. Draw Area Fills (White Advantage Cyan above, Black/Bot Advantage Purple below)
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(coords[0].x, midY);
@@ -1763,31 +1963,35 @@ function drawAdvantageGraph(report) {
   ctx.closePath();
 
   const grad = ctx.createLinearGradient(0, 10, 0, h - 10);
-  grad.addColorStop(0, 'rgba(0, 229, 255, 0.35)');
-  grad.addColorStop(0.48, 'rgba(0, 229, 255, 0.05)');
-  grad.addColorStop(0.52, 'rgba(179, 136, 255, 0.05)');
-  grad.addColorStop(1, 'rgba(179, 136, 255, 0.35)');
+  grad.addColorStop(0, 'rgba(56, 189, 248, 0.35)');
+  grad.addColorStop(0.48, 'rgba(56, 189, 248, 0.06)');
+  grad.addColorStop(0.52, 'rgba(192, 132, 252, 0.06)');
+  grad.addColorStop(1, 'rgba(192, 132, 252, 0.35)');
   ctx.fillStyle = grad;
   ctx.fill();
   ctx.restore();
 
-  // 3. Draw Advantage Curve Line
-  ctx.beginPath();
-  ctx.strokeStyle = '#e5a94b';
+  // 3. Draw Advantage Curve colored by player/bot side (White = #38bdf8, Black/Bot = #c084fc)
   ctx.lineWidth = 2.5;
   ctx.lineJoin = 'round';
-  coords.forEach((pt, i) => {
-    if (i === 0) ctx.moveTo(pt.x, pt.y);
-    else ctx.lineTo(pt.x, pt.y);
-  });
-  ctx.stroke();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < moves.length; i++) {
+    const fromPt = coords[i];
+    const toPt = coords[i + 1];
+    const isWhiteMove = moves[i].color === 'w';
+    ctx.beginPath();
+    ctx.strokeStyle = isWhiteMove ? '#38bdf8' : '#c084fc';
+    ctx.moveTo(fromPt.x, fromPt.y);
+    ctx.lineTo(toPt.x, toPt.y);
+    ctx.stroke();
+  }
 
   // 4. Draw Selected Move Scrubber Line
   if (selectedAnalysisMoveIdx !== null && selectedAnalysisMoveIdx < moves.length) {
     const selPt = coords[selectedAnalysisMoveIdx + 1];
     if (selPt) {
       ctx.beginPath();
-      ctx.strokeStyle = 'rgba(229, 169, 75, 0.8)';
+      ctx.strokeStyle = 'rgba(229, 169, 75, 0.85)';
       ctx.lineWidth = 1.5;
       ctx.setLineDash([3, 3]);
       ctx.moveTo(selPt.x, 6);
@@ -1797,7 +2001,7 @@ function drawAdvantageGraph(report) {
     }
   }
 
-  // 5. Draw Move Points (Highlighting Good Moves, Best Moves, and Blunders)
+  // 5. Draw Move Points (Player/Bot side color + quality ring for key moments)
   graphPoints = [];
   moves.forEach((m, idx) => {
     const pt = coords[idx + 1];
@@ -1809,62 +2013,57 @@ function drawAdvantageGraph(report) {
     });
 
     const isSelected = (selectedAnalysisMoveIdx === idx);
+    const sideColor = m.color === 'w' ? '#38bdf8' : '#c084fc';
 
-    // Color by classification
-    let color = '#3b82f6'; // good move blue
-    let radius = 3.5;
-    let ringColor = null;
+    let fillColor = sideColor;
+    let radius = 3.8;
+    let ringColor = m.color === 'w' ? 'rgba(56, 189, 248, 0.35)' : 'rgba(192, 132, 252, 0.35)';
 
     if (m.classification === 'brilliant') {
-      color = '#06b6d4';
+      fillColor = '#06b6d4';
       radius = 5.5;
       ringColor = 'rgba(6, 182, 212, 0.85)';
     } else if (m.classification === 'best') {
-      color = '#10b981'; // best move green/gold
-      radius = 5;
-      ringColor = 'rgba(16, 185, 129, 0.8)';
-    } else if (m.classification === 'excellent') {
-      color = '#06b6d4';
-      radius = 4;
-    } else if (m.classification === 'good') {
-      color = '#3b82f6';
-      radius = 3.5;
-    } else if (m.classification === 'inaccuracy') {
-      color = '#eab308';
-      radius = 3.5;
+      fillColor = '#10b981';
+      radius = 4.8;
+      ringColor = sideColor;
     } else if (m.classification === 'mistake') {
-      color = '#f97316';
-      radius = 4.5;
-      ringColor = 'rgba(249, 115, 22, 0.5)';
+      fillColor = '#f97316';
+      radius = 4.8;
+      ringColor = 'rgba(249, 115, 22, 0.65)';
     } else if (m.classification === 'blunder') {
-      color = '#ef4444';
+      fillColor = '#ef4444';
       radius = 5.5;
-      ringColor = 'rgba(239, 68, 68, 0.85)';
+      ringColor = 'rgba(239, 68, 68, 0.9)';
     }
 
     if (isSelected) {
-      radius += 2.5;
+      radius += 2.2;
       ringColor = '#ffffff';
     }
 
-    // Outer glow ring for good/best/blunder
     if (ringColor) {
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, radius + 3, 0, Math.PI * 2);
+      ctx.arc(pt.x, pt.y, radius + 2.5, 0, Math.PI * 2);
       ctx.fillStyle = ringColor;
       ctx.fill();
     }
 
-    // Inner dot
     ctx.beginPath();
     ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
-    ctx.fillStyle = color;
+    ctx.fillStyle = fillColor;
     ctx.fill();
     ctx.strokeStyle = '#0b0e14';
     ctx.lineWidth = 1;
     ctx.stroke();
   });
 }
+
+window.addEventListener('resize', () => {
+  if (currentAnalysisReport) {
+    requestAnimationFrame(() => drawAdvantageGraph(currentAnalysisReport));
+  }
+});
 
 // Scrubber & Board Preview
 function selectAnalysisMove(idx) {
